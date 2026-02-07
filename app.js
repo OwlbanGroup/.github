@@ -362,6 +362,199 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// ============================================================================
+// Plaid Signal Transaction Scores and Balance Endpoints
+// ============================================================================
+
+/**
+ * POST /api/plaid/signal/evaluate
+ * Evaluate a planned ACH transaction for return risk
+ */
+app.post('/api/plaid/signal/evaluate', authenticateToken, async (req, res) => {
+    try {
+        const {
+            access_token,
+            account_id,
+            client_transaction_id,
+            amount,
+            client_user_id,
+            is_recurring,
+            default_payment_method,
+            user,
+            device,
+            ruleset_key
+        } = req.body;
+
+        // Validate required fields
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+        if (!account_id) {
+            return res.status(400).json({ error: 'account_id is required' });
+        }
+        if (!client_transaction_id) {
+            return res.status(400).json({ error: 'client_transaction_id is required' });
+        }
+        if (!amount) {
+            return res.status(400).json({ error: 'amount is required' });
+        }
+
+        const result = await financialManager.plaid.signalEvaluate({
+            access_token,
+            account_id,
+            client_transaction_id,
+            amount,
+            client_user_id,
+            is_recurring,
+            default_payment_method,
+            user,
+            device,
+            ruleset_key
+        });
+
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'Signal evaluate endpoint');
+        res.status(500).json({
+            error: 'Failed to evaluate transaction',
+            details: error.message
+        });
+    }
+});
+
+/**
+ * POST /api/plaid/signal/decision/report
+ * Report whether you initiated an ACH transaction
+ */
+app.post('/api/plaid/signal/decision/report', authenticateToken, async (req, res) => {
+    try {
+        const {
+            client_transaction_id,
+            initiated,
+            days_funds_on_hold,
+            decision_outcome,
+            payment_method,
+            amount_instantly_available
+        } = req.body;
+
+        // Validate required fields
+        if (!client_transaction_id) {
+            return res.status(400).json({ error: 'client_transaction_id is required' });
+        }
+        if (typeof initiated !== 'boolean') {
+            return res.status(400).json({ error: 'initiated must be a boolean value' });
+        }
+
+        const result = await financialManager.plaid.signalDecisionReport({
+            client_transaction_id,
+            initiated,
+            days_funds_on_hold,
+            decision_outcome,
+            payment_method,
+            amount_instantly_available
+        });
+
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'Signal decision report endpoint');
+        res.status(500).json({
+            error: 'Failed to report decision',
+            details: error.message
+        });
+    }
+});
+
+/**
+ * POST /api/plaid/signal/return/report
+ * Report a return for an ACH transaction
+ */
+app.post('/api/plaid/signal/return/report', authenticateToken, async (req, res) => {
+    try {
+        const {
+            client_transaction_id,
+            return_code,
+            returned_at
+        } = req.body;
+
+        // Validate required fields
+        if (!client_transaction_id) {
+            return res.status(400).json({ error: 'client_transaction_id is required' });
+        }
+        if (!return_code) {
+            return res.status(400).json({ error: 'return_code is required' });
+        }
+
+        const result = await financialManager.plaid.signalReturnReport({
+            client_transaction_id,
+            return_code,
+            returned_at
+        });
+
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'Signal return report endpoint');
+        res.status(500).json({
+            error: 'Failed to report return',
+            details: error.message
+        });
+    }
+});
+
+/**
+ * POST /api/plaid/signal/prepare
+ * Opt-in an Item to Signal Transaction Scores
+ */
+app.post('/api/plaid/signal/prepare', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        const result = await financialManager.plaid.signalPrepare(access_token);
+
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'Signal prepare endpoint');
+        res.status(500).json({
+            error: 'Failed to prepare Signal',
+            details: error.message
+        });
+    }
+});
+
+/**
+ * POST /api/plaid/accounts/balance/get
+ * Retrieve real-time balance data
+ */
+app.post('/api/plaid/accounts/balance/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token, options } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        const result = await financialManager.plaid.getAccountsBalance({
+            access_token,
+            options
+        });
+
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'Accounts balance endpoint');
+        res.status(500).json({
+            error: 'Failed to retrieve account balance',
+            details: error.message
+        });
+    }
+});
+
+// ============================================================================
+// End of Plaid Signal and Balance Endpoints
+// ============================================================================
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

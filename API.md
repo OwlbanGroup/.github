@@ -399,6 +399,194 @@ Authorization: Bearer <token>
 }
 ```
 
+### Plaid Signal Transaction Scores
+
+#### Evaluate ACH Transaction
+Evaluate a planned ACH transaction for return risk assessment.
+
+```http
+POST /api/plaid/signal/evaluate
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "access_token": "access-sandbox-xxx",
+  "account_id": "3gE5gnRzNyfXpBK5wEEKcymJ5albGVUqg77gr",
+  "client_transaction_id": "txn12345",
+  "amount": 123.45,
+  "client_user_id": "user123",
+  "is_recurring": false,
+  "default_payment_method": "STANDARD_ACH",
+  "user": {
+    "name": {
+      "given_name": "John",
+      "family_name": "Doe"
+    },
+    "phone_number": "+14151234567",
+    "email_address": "john.doe@example.com",
+    "address": {
+      "street": "123 Main St",
+      "city": "San Francisco",
+      "region": "CA",
+      "postal_code": "94102",
+      "country": "US"
+    }
+  },
+  "device": {
+    "ip_address": "192.168.1.1",
+    "user_agent": "Mozilla/5.0"
+  },
+  "ruleset_key": "normal_risk"
+}
+```
+
+**Response:**
+```json
+{
+  "request_id": "mdqfuVxeoza6mhu",
+  "scores": {
+    "customer_initiated_return_risk": {
+      "score": 9,
+      "risk_tier": 1
+    },
+    "bank_initiated_return_risk": {
+      "score": 82,
+      "risk_tier": 7
+    }
+  },
+  "core_attributes": {
+    "available_balance": 2200,
+    "current_balance": 2000
+  },
+  "ruleset": {
+    "ruleset_key": "normal_risk",
+    "result": "ACCEPT",
+    "triggered_rule_details": {
+      "internal_note": "Transaction approved",
+      "custom_action_key": "standard-processing"
+    }
+  },
+  "warnings": []
+}
+```
+
+#### Report Transaction Decision
+Report whether you initiated an ACH transaction.
+
+```http
+POST /api/plaid/signal/decision/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "client_transaction_id": "txn12345",
+  "initiated": true,
+  "days_funds_on_hold": 0,
+  "decision_outcome": "APPROVE",
+  "payment_method": "STANDARD_ACH",
+  "amount_instantly_available": 123.45
+}
+```
+
+**Response:**
+```json
+{
+  "request_id": "mdqfuVxeoza6mhu"
+}
+```
+
+#### Report Transaction Return
+Report a return for an ACH transaction.
+
+```http
+POST /api/plaid/signal/return/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "client_transaction_id": "txn12345",
+  "return_code": "R01",
+  "returned_at": "2024-01-20T10:30:00Z"
+}
+```
+
+**Response:**
+```json
+{
+  "request_id": "mdqfuVxeoza6mhu"
+}
+```
+
+#### Prepare Item for Signal
+Opt-in an Item to Signal Transaction Scores data collection.
+
+```http
+POST /api/plaid/signal/prepare
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "access_token": "access-sandbox-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "request_id": "mdqfuVxeoza6mhu"
+}
+```
+
+### Plaid Balance
+
+#### Get Real-Time Account Balance
+Retrieve real-time balance data for accounts.
+
+```http
+POST /api/plaid/accounts/balance/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "access_token": "access-sandbox-xxx",
+  "options": {
+    "account_ids": ["3gE5gnRzNyfXpBK5wEEKcymJ5albGVUqg77gr"],
+    "min_last_updated_datetime": "2024-01-01T00:00:00Z"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "accounts": [
+    {
+      "account_id": "3gE5gnRzNyfXpBK5wEEKcymJ5albGVUqg77gr",
+      "balances": {
+        "available": 2200.50,
+        "current": 2000.00,
+        "limit": null,
+        "iso_currency_code": "USD",
+        "unofficial_currency_code": null,
+        "last_updated_datetime": "2024-01-15T14:30:00Z"
+      },
+      "mask": "0000",
+      "name": "Plaid Checking",
+      "official_name": "Plaid Gold Standard 0% Interest Checking",
+      "type": "depository",
+      "subtype": "checking"
+    }
+  ],
+  "item": {
+    "item_id": "eVBnVMp7zdTJLkRNr33Rs6zr7KNJqBFL9DrE6",
+    "institution_id": "ins_3",
+    "webhook": "https://example.com/webhook",
+    "error": null
+  },
+  "request_id": "mdqfuVxeoza6mhu"
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

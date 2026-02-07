@@ -336,6 +336,191 @@ class PlaidService {
 
     return await this.makeRequest('/transactions/get', data);
   }
+
+  /**
+   * Signal Transaction Scores - Evaluate a planned ACH transaction
+   * @param {Object} params - Evaluation parameters
+   * @returns {Promise<Object>} Risk assessment and scores
+   */
+  async signalEvaluate(params) {
+    const {
+      access_token,
+      account_id,
+      client_transaction_id,
+      amount,
+      client_user_id,
+      is_recurring,
+      default_payment_method,
+      user,
+      device,
+      ruleset_key
+    } = params;
+
+    // Validate required fields
+    if (!access_token) {
+      throw new Error('access_token is required');
+    }
+    if (!account_id) {
+      throw new Error('account_id is required');
+    }
+    if (!client_transaction_id) {
+      throw new Error('client_transaction_id is required');
+    }
+    if (!amount) {
+      throw new Error('amount is required');
+    }
+    if (client_transaction_id.length > 36) {
+      throw new Error('client_transaction_id must be 36 characters or less');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      access_token,
+      account_id,
+      client_transaction_id,
+      amount
+    };
+
+    // Add optional fields
+    if (client_user_id) data.client_user_id = client_user_id;
+    if (typeof is_recurring === 'boolean') data.is_recurring = is_recurring;
+    if (default_payment_method) data.default_payment_method = default_payment_method;
+    if (user) data.user = user;
+    if (device) data.device = device;
+    if (ruleset_key) data.ruleset_key = ruleset_key;
+
+    return await this.makeRequest('/signal/evaluate', data);
+  }
+
+  /**
+   * Signal - Report whether you initiated an ACH transaction
+   * @param {Object} params - Decision report parameters
+   * @returns {Promise<Object>} Response with request_id
+   */
+  async signalDecisionReport(params) {
+    const {
+      client_transaction_id,
+      initiated,
+      days_funds_on_hold,
+      decision_outcome,
+      payment_method,
+      amount_instantly_available
+    } = params;
+
+    // Validate required fields
+    if (!client_transaction_id) {
+      throw new Error('client_transaction_id is required');
+    }
+    if (typeof initiated !== 'boolean') {
+      throw new Error('initiated must be a boolean value');
+    }
+    if (client_transaction_id.length > 36) {
+      throw new Error('client_transaction_id must be 36 characters or less');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      client_transaction_id,
+      initiated
+    };
+
+    // Add optional fields
+    if (typeof days_funds_on_hold === 'number') data.days_funds_on_hold = days_funds_on_hold;
+    if (decision_outcome) data.decision_outcome = decision_outcome;
+    if (payment_method) data.payment_method = payment_method;
+    if (typeof amount_instantly_available === 'number') data.amount_instantly_available = amount_instantly_available;
+
+    return await this.makeRequest('/signal/decision/report', data);
+  }
+
+  /**
+   * Signal - Report a return for an ACH transaction
+   * @param {Object} params - Return report parameters
+   * @returns {Promise<Object>} Response with request_id
+   */
+  async signalReturnReport(params) {
+    const {
+      client_transaction_id,
+      return_code,
+      returned_at
+    } = params;
+
+    // Validate required fields
+    if (!client_transaction_id) {
+      throw new Error('client_transaction_id is required');
+    }
+    if (!return_code) {
+      throw new Error('return_code is required');
+    }
+    if (client_transaction_id.length > 36) {
+      throw new Error('client_transaction_id must be 36 characters or less');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      client_transaction_id,
+      return_code
+    };
+
+    // Add optional fields
+    if (returned_at) data.returned_at = returned_at;
+
+    return await this.makeRequest('/signal/return/report', data);
+  }
+
+  /**
+   * Signal - Opt-in an Item to Signal Transaction Scores
+   * @param {string} accessToken - The access token for the Item
+   * @returns {Promise<Object>} Response with request_id
+   */
+  async signalPrepare(accessToken) {
+    if (!accessToken) {
+      throw new Error('access_token is required');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/signal/prepare', data);
+  }
+
+  /**
+   * Balance - Retrieve real-time balance data
+   * @param {Object} params - Balance request parameters
+   * @returns {Promise<Object>} Account balance information
+   */
+  async getAccountsBalance(params) {
+    const {
+      access_token,
+      options
+    } = params;
+
+    // Validate required fields
+    if (!access_token) {
+      throw new Error('access_token is required');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      access_token
+    };
+
+    // Add optional fields
+    if (options) {
+      data.options = {};
+      if (options.account_ids) data.options.account_ids = options.account_ids;
+      if (options.min_last_updated_datetime) data.options.min_last_updated_datetime = options.min_last_updated_datetime;
+    }
+
+    return await this.makeRequest('/accounts/balance/get', data);
+  }
 }
 
 // Financial Data Manager
