@@ -149,6 +149,15 @@ const users = [];
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
 
+// Initialize Owlban Companies Manager
+const {
+  owlbanCompanies,
+  calculateGroupStats,
+  getCompaniesByDivision,
+  getAllCompaniesArray,
+  getAPIEnabledCompanies
+} = require('./owlban-companies-config');
+
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -895,12 +904,107 @@ app.post('/api/kubernetes/deploy', authenticateToken, express.json(), async (req
 });
 */
 
+// Owlban Companies Portfolio Endpoints
+
+// Get all companies with statistics
+app.get('/api/owlban/companies', (req, res) => {
+    try {
+        const stats = calculateGroupStats();
+        res.json({
+            ...stats,
+            group: owlbanCompanies.group,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Owlban companies endpoint');
+        res.status(500).json({ error: 'Failed to fetch company data', details: error.message });
+    }
+});
+
+// Get companies by division
+app.get('/api/owlban/companies/division/:division', (req, res) => {
+    try {
+        const { division } = req.params;
+        const companies = getCompaniesByDivision(division);
+
+        if (!companies || Object.keys(companies).length === 0) {
+            return res.status(404).json({ error: 'Division not found' });
+        }
+
+        res.json({
+            division,
+            companies,
+            count: Object.keys(companies).length,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Owlban division endpoint');
+        res.status(500).json({ error: 'Failed to fetch division data', details: error.message });
+    }
+});
+
+// Get API-enabled companies
+app.get('/api/owlban/companies/api-enabled', (req, res) => {
+    try {
+        const companies = getAPIEnabledCompanies();
+        res.json({
+            companies,
+            count: companies.length,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Owlban API-enabled companies endpoint');
+        res.status(500).json({ error: 'Failed to fetch API-enabled companies', details: error.message });
+    }
+});
+
+// Get specific company details
+app.get('/api/owlban/company/:companyName', (req, res) => {
+    try {
+        const { companyName } = req.params;
+        const allCompaniesArray = getAllCompaniesArray();
+        const company = allCompaniesArray.find(
+            c => c.name.toLowerCase() === companyName.toLowerCase()
+        );
+
+        if (!company) {
+            return res.status(404).json({ error: 'Company not found' });
+        }
+
+        res.json({
+            company,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Owlban company details endpoint');
+        res.status(500).json({ error: 'Failed to fetch company details', details: error.message });
+    }
+});
+
+// Get portfolio statistics
+app.get('/api/owlban/stats', (req, res) => {
+    try {
+        const stats = calculateGroupStats();
+        res.json({
+            ...stats,
+            groupInfo: owlbanCompanies.group,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Owlban stats endpoint');
+        res.status(500).json({ error: 'Failed to fetch statistics', details: error.message });
+    }
+});
+
 // RAG (Retrieval-Augmented Generation) Implementation
 const knowledgeBase = [
     "JPMorgan Chase is a leading global financial services firm.",
     "NVIDIA provides advanced GPU technology for AI and computing.",
     "AI is transforming industries through machine learning and deep learning.",
-    "The dashboard integrates multiple AI platforms for comprehensive analysis."
+    "The dashboard integrates multiple AI platforms for comprehensive analysis.",
+    "Owlban Group manages a portfolio of 30+ global companies across technology, finance, consulting, AI, automotive, e-commerce, and cybersecurity sectors.",
+    "The Owlban Group portfolio includes JPMorgan Chase, Goldman Sachs, NVIDIA, Microsoft, Apple, Google, AWS, and many other industry leaders.",
+    "Combined revenue across all Owlban Group companies exceeds $2 trillion with over 3 million employees globally."
 ];
 
 app.post('/api/ai/rag-query', authenticateToken, express.json(), async (req, res) => {

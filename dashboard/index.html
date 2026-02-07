@@ -50,6 +50,45 @@
                 <div id="revenueBreakdown"></div>
             </div>
         </section>
+        <section id="owlban-companies">
+            <h2>Owlban Group - Global Company Portfolio</h2>
+            <div class="portfolio-overview">
+                <div class="metric-card">
+                    <h3>Total Companies</h3>
+                    <div id="totalCompanies">0</div>
+                </div>
+                <div class="metric-card">
+                    <h3>Total Employees</h3>
+                    <div id="totalEmployees">0</div>
+                </div>
+                <div class="metric-card">
+                    <h3>Combined Revenue</h3>
+                    <div id="combinedRevenue">$0</div>
+                </div>
+                <div class="metric-card">
+                    <h3>API Enabled</h3>
+                    <div id="apiEnabled">0</div>
+                </div>
+            </div>
+            <div class="company-divisions">
+                <h3>Companies by Division</h3>
+                <div class="division-tabs">
+                    <button class="division-tab active" data-division="all">All Companies</button>
+                    <button class="division-tab" data-division="financialServices">Financial Services</button>
+                    <button class="division-tab" data-division="technology">Technology</button>
+                    <button class="division-tab" data-division="consulting">Consulting</button>
+                    <button class="division-tab" data-division="aiInnovation">AI & Innovation</button>
+                    <button class="division-tab" data-division="automotive">Automotive</button>
+                    <button class="division-tab" data-division="ecommerce">E-Commerce</button>
+                    <button class="division-tab" data-division="cybersecurity">Cybersecurity</button>
+                </div>
+                <div id="companiesGrid" class="companies-grid"></div>
+            </div>
+            <div class="revenue-by-division">
+                <h3>Revenue Distribution by Division</h3>
+                <canvas id="divisionRevenueChart"></canvas>
+            </div>
+        </section>
         <section id="opensource">
             <h2>Open Source @ J.P. Morgan</h2>
             <h3>Welcome to Open Source @ J.P. Morgan Payments!</h3>
@@ -201,6 +240,7 @@
     <script src="nvidia.js"></script>
     <script src="script.js"></script>
     <script src="collaboration.js"></script>
+    <script src="owlban-companies.js"></script>
     <script>
         // Dark mode toggle
         const toggle = document.createElement('button');
