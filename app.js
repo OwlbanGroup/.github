@@ -362,6 +362,287 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Plaid Transfer API Endpoints
+
+// Create transfer authorization
+app.post('/api/financial/transfer/authorization/create', authenticateToken, async (req, res) => {
+    try {
+        const {
+            accessToken,
+            accountId,
+            ledgerId,
+            type,
+            network,
+            amount,
+            achClass,
+            wireDetails,
+            user,
+            device,
+            isoCurrencyCode,
+            idempotencyKey,
+            userPresent,
+            originatorClientId,
+            testClockId,
+            rulesetKey
+        } = req.body;
+
+        // Validate required fields
+        if (!accessToken || !accountId || !type || !network || !amount || !user || !user.legal_name) {
+            return res.status(400).json({
+                error: 'Missing required fields',
+                required: ['accessToken', 'accountId', 'type', 'network', 'amount', 'user.legal_name']
+            });
+        }
+
+        // Validate type
+        if (!['debit', 'credit'].includes(type)) {
+            return res.status(400).json({ error: 'Invalid type. Must be "debit" or "credit"' });
+        }
+
+        // Validate network
+        if (!['ach', 'same-day-ach', 'rtp', 'wire'].includes(network)) {
+            return res.status(400).json({ error: 'Invalid network. Must be "ach", "same-day-ach", "rtp", or "wire"' });
+        }
+
+        const authResponse = await financialManager.createTransferAuthorization(req.user.username, {
+            accessToken,
+            accountId,
+            ledgerId,
+            type,
+            network,
+            amount,
+            achClass,
+            wireDetails,
+            user,
+            device,
+            isoCurrencyCode,
+            idempotencyKey,
+            userPresent,
+            originatorClientId,
+            testClockId,
+            rulesetKey
+        });
+
+        res.json({
+            success: true,
+            authorization: authResponse.authorization,
+            request_id: authResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating transfer authorization:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to create transfer authorization',
+            details: error.message
+        });
+    }
+});
+
+// Cancel transfer authorization
+app.post('/api/financial/transfer/authorization/cancel', authenticateToken, async (req, res) => {
+    try {
+        const { authorizationId } = req.body;
+
+        if (!authorizationId) {
+            return res.status(400).json({ error: 'Authorization ID is required' });
+        }
+
+        const response = await financialManager.cancelTransferAuthorization(authorizationId);
+
+        res.json({
+            success: true,
+            message: 'Transfer authorization cancelled successfully',
+            request_id: response.request_id
+        });
+    } catch (error) {
+        console.error('Error cancelling transfer authorization:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to cancel transfer authorization',
+            details: error.message
+        });
+    }
+});
+
+// Create transfer
+app.post('/api/financial/transfer/create', authenticateToken, async (req, res) => {
+    try {
+        const {
+            accessToken,
+            accountId,
+            authorizationId,
+            amount,
+            description,
+            metadata,
+            testClockId,
+            facilitatorFee
+        } = req.body;
+
+        // Validate required fields
+        if (!accessToken || !accountId || !authorizationId || !description) {
+            return res.status(400).json({
+                error: 'Missing required fields',
+                required: ['accessToken', 'accountId', 'authorizationId', 'description']
+            });
+        }
+
+        // Validate description length (max 15 characters for RTP, 10 for ACH)
+        if (description.length > 15) {
+            return res.status(400).json({
+                error: 'Description too long. Maximum 15 characters for RTP or 10 for ACH'
+            });
+        }
+
+        const transferResponse = await financialManager.createTransfer(req.user.username, {
+            accessToken,
+            accountId,
+            authorizationId,
+            amount,
+            description,
+            metadata,
+            testClockId,
+            facilitatorFee
+        });
+
+        res.json({
+            success: true,
+            transfer: transferResponse.transfer,
+            request_id: transferResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating transfer:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to create transfer',
+            details: error.message
+        });
+    }
+});
+
+// Cancel transfer
+app.post('/api/financial/transfer/cancel', authenticateToken, async (req, res) => {
+    try {
+        const { transferId, reasonCode } = req.body;
+
+        if (!transferId) {
+            return res.status(400).json({ error: 'Transfer ID is required' });
+        }
+
+        // Validate reason code if provided (for RTP transfers)
+        const validReasonCodes = [
+            'AC03', 'AM09', 'CUST', 'DUPL', 'FRAD', 'TECH', 'UPAY',
+            'AC14', 'AM06', 'BE05', 'FOCR', 'MS02', 'MS03', 'RR04', 'RUTA'
+        ];
+
+        if (reasonCode && !validReasonCodes.includes(reasonCode)) {
+            return res.status(400).json({
+                error: 'Invalid reason code',
+                validCodes: validReasonCodes
+            });
+        }
+
+        const response = await financialManager.cancelTransfer(transferId, reasonCode);
+
+        res.json({
+            success: true,
+            message: 'Transfer cancelled successfully',
+            request_id: response.request_id
+        });
+    } catch (error) {
+        console.error('Error cancelling transfer:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to cancel transfer',
+            details: error.message
+        });
+    }
+});
+
+// Get transfer details
+app.get('/api/financial/transfer/:transferId', authenticateToken, async (req, res) => {
+    try {
+        const { transferId } = req.params;
+
+        if (!transferId) {
+            return res.status(400).json({ error: 'Transfer ID is required' });
+        }
+
+        const transfer = await financialManager.getTransferDetails(transferId);
+
+        if (!transfer) {
+            return res.status(404).json({ error: 'Transfer not found' });
+        }
+
+        res.json({
+            success: true,
+            transfer
+        });
+    } catch (error) {
+        console.error('Error getting transfer details:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to get transfer details',
+            details: error.message
+        });
+    }
+});
+
+// List user transfers
+app.get('/api/financial/transfers', authenticateToken, async (req, res) => {
+    try {
+        const { limit = 25, offset = 0 } = req.query;
+
+        const transfers = await financialManager.listUserTransfers(req.user.username, {
+            limit: parseInt(limit),
+            offset: parseInt(offset)
+        });
+
+        res.json({
+            success: true,
+            transfers,
+            count: transfers.length,
+            limit: parseInt(limit),
+            offset: parseInt(offset)
+        });
+    } catch (error) {
+        console.error('Error listing transfers:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to list transfers',
+            details: error.message
+        });
+    }
+});
+
+// Get transfer authorization details
+app.get('/api/financial/transfer/authorization/:authorizationId', authenticateToken, async (req, res) => {
+    try {
+        const { authorizationId } = req.params;
+
+        if (!authorizationId) {
+            return res.status(400).json({ error: 'Authorization ID is required' });
+        }
+
+        const authorization = await financialManager.getAuthorizationDetails(authorizationId);
+
+        if (!authorization) {
+            return res.status(404).json({ error: 'Authorization not found' });
+        }
+
+        res.json({
+            success: true,
+            authorization
+        });
+    } catch (error) {
+        console.error('Error getting authorization details:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to get authorization details',
+            details: error.message
+        });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

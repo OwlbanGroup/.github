@@ -7,6 +7,7 @@ Comprehensive API documentation for the AI Dashboard application.
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
 - [Financial Data](#financial-data)
+  - [Plaid Transfer API](#plaid-transfer-api)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
 - [Error Handling](#error-handling)
@@ -420,6 +421,259 @@ Authorization: Bearer <token>
         "marketValue": 15025
       }
     ]
+  }
+}
+```
+
+### Plaid Transfer API
+
+#### Create Transfer Authorization
+```http
+POST /api/financial/transfer/authorization/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-xxx",
+  "accountId": "account-id-xxx",
+  "type": "debit",
+  "network": "ach",
+  "amount": "12.34",
+  "achClass": "ppd",
+  "user": {
+    "legal_name": "John Doe",
+    "phone_number": "555-0123",
+    "email_address": "john@example.com",
+    "address": {
+      "street": "123 Main St",
+      "city": "San Francisco",
+      "region": "CA",
+      "postal_code": "94103",
+      "country": "US"
+    }
+  },
+  "isoCurrencyCode": "USD",
+  "idempotencyKey": "unique-key-123"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "authorization": {
+    "id": "auth-xxx",
+    "created": "2024-01-15T10:30:00Z",
+    "decision": "approved",
+    "decision_rationale": null,
+    "proposed_transfer": {
+      "ach_class": "ppd",
+      "account_id": "account-id-xxx",
+      "type": "debit",
+      "amount": "12.34",
+      "network": "ach",
+      "user": {
+        "legal_name": "John Doe"
+      }
+    }
+  },
+  "request_id": "req-xxx"
+}
+```
+
+**Decision Types:**
+- `approved` - Transfer approved and can proceed
+- `declined` - Transfer declined (check decision_rationale for reason)
+- `user_action_required` - User action needed (e.g., update bank connection)
+
+**Network Types:**
+- `ach` - Standard ACH (cutoff: 8:30 PM ET)
+- `same-day-ach` - Same Day ACH (cutoff: 3:00 PM ET, max $1M)
+- `rtp` - Real-time payments (instant)
+- `wire` - Wire transfer (cutoff: 6:30 PM ET, max $999,999.99)
+
+**ACH Classes:**
+- `ccd` - Corporate Credit or Debit
+- `ppd` - Prearranged Payment or Deposit
+- `web` - Internet-Initiated Entry (debits only)
+- `tel` - Telephone-Initiated Entry (debits only)
+
+#### Cancel Transfer Authorization
+```http
+POST /api/financial/transfer/authorization/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "authorizationId": "auth-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Transfer authorization cancelled successfully",
+  "request_id": "req-xxx"
+}
+```
+
+#### Create Transfer
+```http
+POST /api/financial/transfer/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-xxx",
+  "accountId": "account-id-xxx",
+  "authorizationId": "auth-xxx",
+  "amount": "12.34",
+  "description": "Payment",
+  "metadata": {
+    "order_id": "12345",
+    "customer_id": "67890"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfer": {
+    "id": "transfer-xxx",
+    "authorization_id": "auth-xxx",
+    "account_id": "account-id-xxx",
+    "type": "debit",
+    "amount": "12.34",
+    "description": "Payment",
+    "status": "pending",
+    "network": "ach",
+    "cancellable": true,
+    "created": "2024-01-15T10:30:00Z",
+    "iso_currency_code": "USD",
+    "standard_return_window": "2024-01-18",
+    "unauthorized_return_window": "2024-03-15"
+  },
+  "request_id": "req-xxx"
+}
+```
+
+**Transfer Statuses:**
+- `pending` - Transfer created and pending submission
+- `posted` - Successfully submitted to payment network
+- `settled` - Completed by payment network (credits delivered)
+- `funds_available` - Funds released and available (debits only)
+- `cancelled` - Transfer cancelled
+- `failed` - Transfer failed
+- `returned` - Transfer returned
+
+**Description Guidelines:**
+- Maximum 15 characters for RTP transfers
+- Maximum 10 characters for ACH transfers
+- Should represent why money is moving, not company name
+- For retries: use "Retry 1" or "Retry 2"
+
+#### Cancel Transfer
+```http
+POST /api/financial/transfer/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "transferId": "transfer-xxx",
+  "reasonCode": "CUST"
+}
+```
+
+**Reason Codes (for RTP transfers):**
+- `AC03` - Invalid Creditor Account Number
+- `AM09` - Incorrect Amount
+- `CUST` - Requested By Customer
+- `DUPL` - Duplicate Payment
+- `FRAD` - Fraudulent Payment
+- `TECH` - Technical Problem
+- `UPAY` - Undue Payment
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Transfer cancelled successfully",
+  "request_id": "req-xxx"
+}
+```
+
+#### Get Transfer Details
+```http
+GET /api/financial/transfer/{transferId}
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfer": {
+    "id": "transfer-xxx",
+    "authorization_id": "auth-xxx",
+    "account_id": "account-id-xxx",
+    "type": "debit",
+    "amount": "12.34",
+    "description": "Payment",
+    "status": "posted",
+    "network": "ach",
+    "cancellable": false,
+    "created": "2024-01-15T10:30:00Z",
+    "metadata": {
+      "order_id": "12345"
+    }
+  }
+}
+```
+
+#### List Transfers
+```http
+GET /api/financial/transfers?limit=25&offset=0
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfers": [
+    {
+      "id": "transfer-xxx",
+      "type": "debit",
+      "amount": "12.34",
+      "status": "posted",
+      "created": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "count": 1,
+  "limit": 25,
+  "offset": 0
+}
+```
+
+#### Get Authorization Details
+```http
+GET /api/financial/transfer/authorization/{authorizationId}
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "authorization": {
+    "authorizationId": "auth-xxx",
+    "decision": "approved",
+    "status": "used",
+    "created": "2024-01-15T10:30:00Z",
+    "expiresAt": "2024-01-15T11:30:00Z"
   }
 }
 ```

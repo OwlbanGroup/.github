@@ -340,6 +340,219 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Transfer Authorization Schema (Plaid Transfer API)
+const transferAuthorizationSchema = new mongoose.Schema({
+  authorizationId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  accessToken: String,
+  accountId: String,
+  decision: {
+    type: String,
+    enum: ['approved', 'declined', 'user_action_required'],
+    required: true
+  },
+  decisionRationale: {
+    code: String,
+    description: String
+  },
+  proposedTransfer: {
+    achClass: String,
+    accountId: String,
+    fundingAccountId: String,
+    ledgerId: String,
+    type: {
+      type: String,
+      enum: ['debit', 'credit']
+    },
+    user: {
+      legalName: String,
+      phoneNumber: String,
+      emailAddress: String,
+      address: {
+        street: String,
+        city: String,
+        region: String,
+        postalCode: String,
+        country: String
+      }
+    },
+    amount: String,
+    network: {
+      type: String,
+      enum: ['ach', 'same-day-ach', 'rtp', 'wire']
+    },
+    wireDetails: {
+      messageToBeneficiary: String,
+      wireReturnFee: String
+    },
+    isoCurrencyCode: String,
+    originatorClientId: String
+  },
+  created: {
+    type: Date,
+    default: Date.now
+  },
+  expiresAt: {
+    type: Date,
+    default: () => new Date(Date.now() + 60 * 60 * 1000) // 1 hour from creation
+  },
+  status: {
+    type: String,
+    enum: ['active', 'used', 'expired', 'cancelled'],
+    default: 'active'
+  },
+  metadata: mongoose.Schema.Types.Mixed
+});
+
+// Transfer Schema (Plaid Transfer API)
+const transferSchema = new mongoose.Schema({
+  transferId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  authorizationId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  accessToken: String,
+  accountId: String,
+  achClass: String,
+  fundingAccountId: String,
+  ledgerId: String,
+  type: {
+    type: String,
+    enum: ['debit', 'credit'],
+    required: true
+  },
+  user: {
+    legalName: String,
+    phoneNumber: String,
+    emailAddress: String,
+    address: {
+      street: String,
+      city: String,
+      region: String,
+      postalCode: String,
+      country: String
+    }
+  },
+  amount: {
+    type: String,
+    required: true
+  },
+  description: {
+    type: String,
+    required: true
+  },
+  network: {
+    type: String,
+    enum: ['ach', 'same-day-ach', 'rtp', 'wire'],
+    required: true
+  },
+  wireDetails: {
+    messageToBeneficiary: String,
+    wireReturnFee: String
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'posted', 'settled', 'funds_available', 'cancelled', 'failed', 'returned'],
+    default: 'pending',
+    index: true
+  },
+  sweepStatus: {
+    type: String,
+    enum: ['unswept', 'swept', 'swept_settled', 'return_swept', null],
+    default: null
+  },
+  cancellable: {
+    type: Boolean,
+    default: true
+  },
+  failureReason: {
+    failureCode: String,
+    achReturnCode: String,
+    description: String
+  },
+  metadata: mongoose.Schema.Types.Mixed,
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  standardReturnWindow: Date,
+  unauthorizedReturnWindow: Date,
+  expectedSettlementDate: Date,
+  expectedFundsAvailableDate: Date,
+  originatorClientId: String,
+  recurringTransferId: String,
+  facilitatorFee: String,
+  networkTraceId: String,
+  created: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Transfer Refund Schema (Plaid Transfer API)
+const transferRefundSchema = new mongoose.Schema({
+  refundId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  transferId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  amount: {
+    type: String,
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'posted', 'cancelled', 'failed', 'settled', 'returned'],
+    default: 'pending'
+  },
+  failureReason: {
+    failureCode: String,
+    achReturnCode: String,
+    description: String
+  },
+  ledgerId: String,
+  created: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +578,20 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+transferAuthorizationSchema.index({ authorizationId: 1 });
+transferAuthorizationSchema.index({ userId: 1, created: -1 });
+transferAuthorizationSchema.index({ status: 1, expiresAt: 1 });
+
+transferSchema.index({ transferId: 1 });
+transferSchema.index({ authorizationId: 1 });
+transferSchema.index({ userId: 1, created: -1 });
+transferSchema.index({ status: 1 });
+transferSchema.index({ accountId: 1, created: -1 });
+
+transferRefundSchema.index({ refundId: 1 });
+transferRefundSchema.index({ transferId: 1 });
+transferRefundSchema.index({ userId: 1, created: -1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +600,9 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const TransferAuthorization = mongoose.model('TransferAuthorization', transferAuthorizationSchema);
+const Transfer = mongoose.model('Transfer', transferSchema);
+const TransferRefund = mongoose.model('TransferRefund', transferRefundSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +611,8 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  TransferAuthorization,
+  Transfer,
+  TransferRefund
 };
