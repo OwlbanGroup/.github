@@ -325,6 +325,148 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
     }
 });
 
+// Plaid Quickstart Endpoints
+
+// Create Link Token (public endpoint for demo purposes)
+app.post('/api/plaid/create_link_token', async (req, res) => {
+    try {
+        const userId = req.body.userId || `user-${Date.now()}`;
+        const linkTokenResponse = await financialManager.plaid.createLinkToken(userId);
+        res.json({ link_token: linkTokenResponse.link_token, expiration: linkTokenResponse.expiration });
+    } catch (error) {
+        console.error('Error creating link token:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to create link token', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Exchange Public Token for Access Token
+app.post('/api/plaid/exchange_public_token', async (req, res) => {
+    try {
+        const { public_token } = req.body;
+
+        if (!public_token) {
+            return res.status(400).json({ error: 'public_token is required' });
+        }
+
+        const exchangeResponse = await financialManager.plaid.exchangePublicToken(public_token);
+        
+        // In production, save access_token securely to database associated with user
+        res.json({
+            access_token: exchangeResponse.access_token,
+            item_id: exchangeResponse.item_id,
+            message: 'Public token successfully exchanged'
+        });
+    } catch (error) {
+        console.error('Error exchanging public token:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to exchange public token', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Get Accounts
+app.post('/api/plaid/accounts', async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        const accountsResponse = await financialManager.plaid.getAccounts(access_token);
+        res.json({
+            accounts: accountsResponse.accounts,
+            item: accountsResponse.item
+        });
+    } catch (error) {
+        console.error('Error fetching accounts:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to fetch accounts', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Get Account Balances
+app.post('/api/plaid/balance', async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        const balanceResponse = await financialManager.plaid.getBalance(access_token);
+        res.json({
+            accounts: balanceResponse.accounts,
+            item: balanceResponse.item
+        });
+    } catch (error) {
+        console.error('Error fetching balance:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to fetch balance', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Get Transactions
+app.post('/api/plaid/transactions', async (req, res) => {
+    try {
+        const { access_token, start_date, end_date } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        // Default to last 30 days if dates not provided
+        const endDate = end_date || new Date().toISOString().split('T')[0];
+        const startDate = start_date || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+        const transactionsResponse = await financialManager.plaid.getTransactions(access_token, startDate, endDate);
+        res.json({
+            transactions: transactionsResponse.transactions,
+            accounts: transactionsResponse.accounts,
+            total_transactions: transactionsResponse.total_transactions,
+            item: transactionsResponse.item
+        });
+    } catch (error) {
+        console.error('Error fetching transactions:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to fetch transactions', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Get Item Information
+app.post('/api/plaid/item', async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'access_token is required' });
+        }
+
+        const itemResponse = await financialManager.plaid.getItem(access_token);
+        res.json({
+            item: itemResponse.item,
+            status: itemResponse.status
+        });
+    } catch (error) {
+        console.error('Error fetching item:', error.response?.data || error.message);
+        res.status(500).json({ 
+            error: 'Failed to fetch item', 
+            details: error.response?.data || error.message 
+        });
+    }
+});
+
+// Legacy endpoints (kept for backward compatibility with authentication)
 // Endpoint for Plaid Link token creation
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {

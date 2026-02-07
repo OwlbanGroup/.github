@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plaid Quickstart - AI Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .quickstart-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #7f8c8d;
+            font-size: 16px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            padding: 30px;
+            margin-bottom: 20px;
+        }
+
+        .card h2 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+            font-size: 24px;
+        }
+
+        .button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .button:hover {
+            background: #2980b9;
+        }
+
+        .button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        .button-success {
+            background: #27ae60;
+        }
+
+        .button-success:hover {
+            background: #229954;
+        }
+
+        .status-message {
+            padding: 12px;
+            border-radius: 6px;
+            margin: 15px 0;
+            display: none;
+        }
+
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status-message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .accounts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .account-card {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+        }
+
+        .account-card h3 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-size: 18px;
+        }
+
+        .account-card .balance {
+            font-size: 28px;
+            font-weight: bold;
+            color: #27ae60;
+            margin: 10px 0;
+        }
+
+        .account-card .details {
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+
+        .account-card .details span {
+            display: block;
+            margin: 5px 0;
+        }
+
+        .transactions-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .transactions-table th,
+        .transactions-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .transactions-table th {
+            background: #f8f9fa;
+            color: #2c3e50;
+            font-weight: 600;
+        }
+
+        .transactions-table tr:hover {
+            background: #f8f9fa;
+        }
+
+        .amount-positive {
+            color: #27ae60;
+            font-weight: 600;
+        }
+
+        .amount-negative {
+            color: #e74c3c;
+            font-weight: 600;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .sandbox-credentials {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 20px 0;
+        }
+
+        .sandbox-credentials h4 {
+            color: #856404;
+            margin-bottom: 10px;
+        }
+
+        .sandbox-credentials code {
+            background: #fff;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .item-info {
+            background: #e8f4f8;
+            border: 1px solid #bee5eb;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+
+        .item-info h4 {
+            color: #0c5460;
+            margin-bottom: 10px;
+        }
+
+        .item-info .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        .item-info .info-label {
+            color: #0c5460;
+            font-weight: 600;
+        }
+
+        .item-info .info-value {
+            color: #0c5460;
+        }
+    </style>
+</head>
+<body>
+    <div class="quickstart-container">
+        <div class="header">
+            <h1>🏦 Plaid Quickstart</h1>
+            <p>Connect your bank account and view your financial data</p>
+        </div>
+
+        <!-- Step 1: Launch Link -->
+        <div class="card" id="link-section">
+            <h2>Step 1: Connect Your Bank Account</h2>
+            
+            <div class="sandbox-credentials">
+                <h4>Sandbox Test Credentials</h4>
+                <p>Use these credentials to test the integration:</p>
+                <ul>
+                    <li><strong>Username:</strong> <code>user_good</code></li>
+                    <li><strong>Password:</strong> <code>pass_good</code></li>
+                    <li><strong>2FA Code (if prompted):</strong> <code>1234</code></li>
+                </ul>
+            </div>
+
+            <div id="status-message" class="status-message"></div>
+
+            <button id="link-button" class="button">
+                Launch Link
+            </button>
+        </div>
+
+        <!-- Step 2: View Accounts -->
+        <div class="card hidden" id="accounts-section">
+            <h2>Step 2: Your Connected Accounts</h2>
+            
+            <div id="item-info" class="item-info hidden">
+                <h4>Connection Information</h4>
+                <div class="info-row">
+                    <span class="info-label">Institution:</span>
+                    <span class="info-value" id="institution-name">-</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Item ID:</span>
+                    <span class="info-value" id="item-id">-</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Available Products:</span>
+                    <span class="info-value" id="available-products">-</span>
+                </div>
+            </div>
+
+            <div id="accounts-grid" class="accounts-grid"></div>
+
+            <div class="action-buttons">
+                <button id="refresh-accounts-button" class="button">
+                    Refresh Accounts
+                </button>
+                <button id="view-transactions-button" class="button button-success">
+                    View Transactions
+                </button>
+            </div>
+        </div>
+
+        <!-- Step 3: View Transactions -->
+        <div class="card hidden" id="transactions-section">
+            <h2>Step 3: Recent Transactions</h2>
+            
+            <div id="transactions-status" class="status-message"></div>
+
+            <div id="transactions-container">
+                <table class="transactions-table" id="transactions-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Description</th>
+                            <th>Category</th>
+                            <th>Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactions-body">
+                        <!-- Transactions will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="action-buttons">
+                <button id="refresh-transactions-button" class="button">
+                    Refresh Transactions
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Plaid Link SDK -->
+    <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+    
+    <!-- Application Script -->
+    <script src="plaid-quickstart.js"></script>
+</body>
+</html>

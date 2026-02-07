@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Dashboard - Navigation</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        .nav-container {
+            max-width: 1200px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+
+        .nav-header {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+
+        .nav-header h1 {
+            color: #2c3e50;
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        .nav-header p {
+            color: #7f8c8d;
+            font-size: 18px;
+        }
+
+        .nav-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 30px;
+            margin-top: 40px;
+        }
+
+        .nav-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            padding: 30px;
+            transition: transform 0.3s, box-shadow 0.3s;
+            cursor: pointer;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+        }
+
+        .nav-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+
+        .nav-card-icon {
+            font-size: 48px;
+            margin-bottom: 20px;
+        }
+
+        .nav-card h2 {
+            color: #2c3e50;
+            font-size: 24px;
+            margin-bottom: 15px;
+        }
+
+        .nav-card p {
+            color: #7f8c8d;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .nav-card .badge {
+            display: inline-block;
+            background: #3498db;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+
+        .nav-card.featured {
+            border: 2px solid #3498db;
+        }
+
+        .nav-card.featured .badge {
+            background: #27ae60;
+        }
+    </style>
+</head>
+<body>
+    <div class="nav-container">
+        <div class="nav-header">
+            <h1>🚀 AI Dashboard</h1>
+            <p>Select a module to get started</p>
+        </div>
+
+        <div class="nav-grid">
+            <a href="index.html" class="nav-card">
+                <div class="nav-card-icon">📊</div>
+                <h2>Main Dashboard</h2>
+                <p>View global operations KPIs, banking metrics, and revenue analytics with real-time financial data.</p>
+                <span class="badge">Financial</span>
+            </a>
+
+            <a href="plaid-quickstart.html" class="nav-card featured">
+                <div class="nav-card-icon">🏦</div>
+                <h2>Plaid Quickstart</h2>
+                <p>Connect your bank account securely and view your financial data including accounts and transactions.</p>
+                <span class="badge">NEW</span>
+            </a>
+
+            <a href="nvidia-enhanced.html" class="nav-card">
+                <div class="nav-card-icon">🎮</div>
+                <h2>NVIDIA Enhanced</h2>
+                <p>Advanced GPU monitoring and NVIDIA cloud integration with real-time metrics and AI capabilities.</p>
+                <span class="badge">GPU</span>
+            </a>
+
+            <a href="music-editor.html" class="nav-card">
+                <div class="nav-card-icon">🎵</div>
+                <h2>Music Editor</h2>
+                <p>Create and edit music with an interactive music composition tool.</p>
+                <span class="badge">Creative</span>
+            </a>
+        </div>
+
+        <div style="text-align: center; margin-top: 50px; color: #7f8c8d;">
+            <p>Powered by JPMorgan & NVIDIA Technology</p>
+        </div>
+    </div>
+</body>
+</html>

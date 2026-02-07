@@ -256,15 +256,39 @@ class YahooFinanceService {
 }
 
 // Plaid Service (for banking data)
+let Configuration, PlaidApi, PlaidEnvironments, Products, CountryCode;
+try {
+  const plaidModule = require('plaid');
+  Configuration = plaidModule.Configuration;
+  PlaidApi = plaidModule.PlaidApi;
+  PlaidEnvironments = plaidModule.PlaidEnvironments;
+  Products = plaidModule.Products;
+  CountryCode = plaidModule.CountryCode;
+} catch (error) {
+  console.warn('Plaid SDK not available. Install with: npm install plaid');
+}
+
 class PlaidService {
   constructor() {
     this.clientId = financialConfig.plaid.clientId;
     this.secret = financialConfig.plaid.secret;
     this.environment = financialConfig.plaid.environment;
-    this.baseUrl = financialConfig.plaid.baseUrl[this.environment];
+    
+    // Initialize Plaid client with official SDK
+    const configuration = new Configuration({
+      basePath: PlaidEnvironments[this.environment],
+      baseOptions: {
+        headers: {
+          'PLAID-CLIENT-ID': this.clientId,
+          'PLAID-SECRET': this.secret,
+        },
+      },
+    });
+    
+    this.client = new PlaidApi(configuration);
   }
 
-  async makeRequest(endpoint, data) {
+  async createLinkToken(userId, products = [Products.Transactions, Products.Auth]) {
     if (!this.clientId || !this.secret) {
       throw new Error('Plaid credentials not configured');
     }
@@ -274,16 +298,17 @@ class PlaidService {
     }
 
     try {
-      const response = await axios.post(`${this.baseUrl}${endpoint}`, data, {
-        headers: {
-          'Content-Type': 'application/json'
+      const request = {
+        user: {
+          client_user_id: userId,
         },
-        auth: {
-          username: this.clientId,
-          password: this.secret
-        },
-        timeout: financialConfig.errorHandling.timeout
-      });
+        client_name: 'AI Dashboard',
+        products: products,
+        country_codes: [CountryCode.Us],
+        language: 'en',
+      };
+
+      const response = await this.client.linkTokenCreate(request);
 
       providerStatus.plaid.lastChecked = new Date();
       providerStatus.plaid.available = true;
@@ -295,46 +320,146 @@ class PlaidService {
       if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
         providerStatus.plaid.available = false;
       }
+      console.error('Plaid createLinkToken error:', error.response?.data || error.message);
       throw error;
     }
   }
 
-  async createLinkToken(userId) {
-    const data = {
-      user: { client_user_id: userId },
-      client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
-      country_codes: ['US'],
-      language: 'en'
-    };
-
-    return await this.makeRequest('/link/token/create', data);
-  }
-
   async exchangePublicToken(publicToken) {
-    const data = {
-      public_token: publicToken
-    };
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
 
-    return await this.makeRequest('/item/public_token/exchange', data);
+    try {
+      const request = {
+        public_token: publicToken,
+      };
+
+      const response = await this.client.itemPublicTokenExchange(request);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      console.error('Plaid exchangePublicToken error:', error.response?.data || error.message);
+      throw error;
+    }
   }
 
   async getAccounts(accessToken) {
-    const data = {
-      access_token: accessToken
-    };
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
 
-    return await this.makeRequest('/accounts/get', data);
+    try {
+      const request = {
+        access_token: accessToken,
+      };
+
+      const response = await this.client.accountsGet(request);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      console.error('Plaid getAccounts error:', error.response?.data || error.message);
+      throw error;
+    }
   }
 
   async getTransactions(accessToken, startDate, endDate) {
-    const data = {
-      access_token: accessToken,
-      start_date: startDate,
-      end_date: endDate
-    };
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
 
-    return await this.makeRequest('/transactions/get', data);
+    try {
+      const request = {
+        access_token: accessToken,
+        start_date: startDate,
+        end_date: endDate,
+      };
+
+      const response = await this.client.transactionsGet(request);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      console.error('Plaid getTransactions error:', error.response?.data || error.message);
+      throw error;
+    }
+  }
+
+  async getItem(accessToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const request = {
+        access_token: accessToken,
+      };
+
+      const response = await this.client.itemGet(request);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      console.error('Plaid getItem error:', error.response?.data || error.message);
+      throw error;
+    }
+  }
+
+  async getBalance(accessToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const request = {
+        access_token: accessToken,
+      };
+
+      const response = await this.client.accountsBalanceGet(request);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      console.error('Plaid getBalance error:', error.response?.data || error.message);
+      throw error;
+    }
   }
 }
 
