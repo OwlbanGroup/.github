@@ -53,6 +53,24 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    transfer: {
+      // Transfer API specific configuration
+      networks: ['ach', 'same-day-ach', 'rtp', 'wire'],
+      achClasses: ['ccd', 'ppd', 'tel', 'web'],
+      defaultNetwork: 'ach',
+      defaultAchClass: 'ppd',
+      maxTransferAmount: {
+        ach: 1000000,
+        'same-day-ach': 1000000,
+        rtp: 1000000,
+        wire: 999999.99
+      },
+      cutoffTimes: {
+        ach: '20:30', // 8:30 PM Eastern
+        'same-day-ach': '15:00', // 3:00 PM Eastern
+        wire: '18:30' // 6:30 PM Eastern
+      }
     }
   },
 

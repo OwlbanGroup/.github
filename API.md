@@ -399,6 +399,201 @@ Authorization: Bearer <token>
 }
 ```
 
+### Transfer Authorization - Create
+Create a transfer authorization before initiating a transfer. The authorization must be used within one hour.
+
+```http
+POST /api/financial/banking/transfer/authorization/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-xxx",
+  "accountId": "account_id_xxx",
+  "type": "debit",
+  "network": "ach",
+  "amount": "12.34",
+  "achClass": "ppd",
+  "user": {
+    "legal_name": "John Doe",
+    "phone_number": "555-0123",
+    "email_address": "john@example.com",
+    "address": {
+      "street": "123 Main St",
+      "city": "San Francisco",
+      "region": "CA",
+      "postal_code": "94103",
+      "country": "US"
+    }
+  },
+  "isoCurrencyCode": "USD",
+  "idempotencyKey": "unique-key-123"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "authorization": {
+    "id": "auth-xxx",
+    "created": "2024-01-15T10:30:00Z",
+    "decision": "approved",
+    "decision_rationale": null,
+    "proposed_transfer": {
+      "type": "debit",
+      "network": "ach",
+      "amount": "12.34",
+      "ach_class": "ppd"
+    }
+  },
+  "requestId": "req-xxx"
+}
+```
+
+**Decision Types:**
+- `approved` - Transfer approved and can proceed
+- `declined` - Transfer declined (check decision_rationale for reason)
+- `user_action_required` - Additional user action needed (e.g., update authentication)
+
+**Rationale Codes (for approved with non-null rationale):**
+- `MANUALLY_VERIFIED_ITEM` - Item created via manual entry
+- `ITEM_LOGIN_REQUIRED` - Unable to collect account info due to staleness
+- `MIGRATED_ACCOUNT_ITEM` - Item created via migration
+- `ERROR` - Unspecified error
+
+**Rationale Codes (for declined):**
+- `NSF` - Insufficient funds
+- `RISK` - High-risk transaction
+- `TRANSFER_LIMIT_REACHED` - Transfer limit exceeded
+
+### Transfer Authorization - Cancel
+Cancel a transfer authorization that hasn't been used yet.
+
+```http
+POST /api/financial/banking/transfer/authorization/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "authorizationId": "auth-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req-xxx",
+  "message": "Transfer authorization cancelled successfully"
+}
+```
+
+### Transfer - Create
+Create a transfer using an approved authorization. This endpoint is idempotent.
+
+```http
+POST /api/financial/banking/transfer/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-xxx",
+  "accountId": "account_id_xxx",
+  "authorizationId": "auth-xxx",
+  "amount": "12.34",
+  "description": "Payment",
+  "metadata": {
+    "order_id": "12345",
+    "customer_id": "67890"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfer": {
+    "id": "transfer-xxx",
+    "authorization_id": "auth-xxx",
+    "type": "debit",
+    "network": "ach",
+    "amount": "12.34",
+    "description": "Payment",
+    "status": "pending",
+    "created": "2024-01-15T10:30:00Z",
+    "cancellable": true,
+    "metadata": {
+      "order_id": "12345",
+      "customer_id": "67890"
+    }
+  },
+  "requestId": "req-xxx"
+}
+```
+
+**Transfer Statuses:**
+- `pending` - Transfer created and pending
+- `posted` - Successfully submitted to payment network
+- `settled` - Completed by payment network (terminal state for credits)
+- `funds_available` - Funds released and available (terminal state for debits)
+- `cancelled` - Cancelled by client (terminal state)
+- `failed` - Transfer failed (terminal state)
+- `returned` - Transfer returned (terminal state)
+
+**Description Guidelines:**
+- Maximum 15 characters for RTP transfers
+- Maximum 10 characters for ACH transfers
+- Should represent why money is moving, not company name
+- For retries: use "Retry 1" or "Retry 2"
+
+### Transfer - Cancel
+Cancel a transfer that is still cancellable.
+
+```http
+POST /api/financial/banking/transfer/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "transferId": "transfer-xxx",
+  "reasonCode": "CUST"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req-xxx",
+  "message": "Transfer cancelled successfully"
+}
+```
+
+**Reason Codes (required for RTP transfers):**
+- `AC03` - Invalid Creditor Account Number
+- `AM09` - Incorrect Amount
+- `CUST` - Requested By Customer
+- `DUPL` - Duplicate Payment
+- `FRAD` - Fraudulent Payment
+- `TECH` - Technical Problem
+- `UPAY` - Undue Payment
+- `AC14` - Invalid or Missing Creditor Account Type
+- `AM06` - Amount Too Low
+- `BE05` - Unrecognized Initiating Party
+- `FOCR` - Following Refund Request
+- `MS02` - No Specified Reason - Customer
+- `MS03` - No Specified Reason - Agent
+- `RR04` - Regulatory Reason
+- `RUTA` - Return Upon Unable To Apply
+
+**Network Information:**
+- **ACH**: Standard ACH cutoff is 8:30 PM Eastern Time
+- **Same-Day ACH**: Cutoff is 3:00 PM Eastern Time (max $1,000,000)
+- **RTP**: Real-time payments via TCH or FedNow rails
+- **Wire**: Cutoff is 6:30 PM Eastern Time on business days (max $999,999.99, credit only)
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

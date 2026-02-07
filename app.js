@@ -362,6 +362,205 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Transfer API Endpoints
+
+// Endpoint for creating transfer authorization
+app.post('/api/financial/banking/transfer/authorization/create', authenticateToken, async (req, res) => {
+    try {
+        const {
+            accessToken,
+            accountId,
+            type,
+            network,
+            amount,
+            achClass,
+            user,
+            ledgerId,
+            wireDetails,
+            device,
+            isoCurrencyCode,
+            idempotencyKey,
+            userPresent,
+            originatorClientId,
+            testClockId,
+            rulesetKey
+        } = req.body;
+
+        // Validate required fields
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token is required' });
+        }
+        if (!accountId) {
+            return res.status(400).json({ error: 'Account ID is required' });
+        }
+        if (!type) {
+            return res.status(400).json({ error: 'Transfer type is required (debit or credit)' });
+        }
+        if (!network) {
+            return res.status(400).json({ error: 'Network is required (ach, same-day-ach, rtp, or wire)' });
+        }
+        if (!amount) {
+            return res.status(400).json({ error: 'Amount is required' });
+        }
+        if (!user || !user.legal_name) {
+            return res.status(400).json({ error: 'User information with legal_name is required' });
+        }
+
+        // Validate amount format (decimal string with two digits)
+        if (!/^\d+\.\d{2}$/.test(amount)) {
+            return res.status(400).json({ error: 'Amount must be a decimal string with two digits of precision (e.g., "10.00")' });
+        }
+
+        const authorizationResponse = await financialManager.plaid.createTransferAuthorization({
+            accessToken,
+            accountId,
+            type,
+            network,
+            amount,
+            achClass,
+            user,
+            ledgerId,
+            wireDetails,
+            device,
+            isoCurrencyCode,
+            idempotencyKey,
+            userPresent,
+            originatorClientId,
+            testClockId,
+            rulesetKey
+        });
+
+        res.json({
+            success: true,
+            authorization: authorizationResponse.authorization,
+            requestId: authorizationResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating transfer authorization:', error.message);
+        res.status(500).json({ 
+            error: 'Failed to create transfer authorization', 
+            details: error.message 
+        });
+    }
+});
+
+// Endpoint for canceling transfer authorization
+app.post('/api/financial/banking/transfer/authorization/cancel', authenticateToken, async (req, res) => {
+    try {
+        const { authorizationId } = req.body;
+
+        if (!authorizationId) {
+            return res.status(400).json({ error: 'Authorization ID is required' });
+        }
+
+        const cancelResponse = await financialManager.plaid.cancelTransferAuthorization(authorizationId);
+
+        res.json({
+            success: true,
+            requestId: cancelResponse.request_id,
+            message: 'Transfer authorization cancelled successfully'
+        });
+    } catch (error) {
+        console.error('Error canceling transfer authorization:', error.message);
+        res.status(500).json({ 
+            error: 'Failed to cancel transfer authorization', 
+            details: error.message 
+        });
+    }
+});
+
+// Endpoint for creating a transfer
+app.post('/api/financial/banking/transfer/create', authenticateToken, async (req, res) => {
+    try {
+        const {
+            accessToken,
+            accountId,
+            authorizationId,
+            amount,
+            description,
+            metadata,
+            testClockId,
+            facilitatorFee
+        } = req.body;
+
+        // Validate required fields
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token is required' });
+        }
+        if (!accountId) {
+            return res.status(400).json({ error: 'Account ID is required' });
+        }
+        if (!authorizationId) {
+            return res.status(400).json({ error: 'Authorization ID is required' });
+        }
+        if (!description) {
+            return res.status(400).json({ error: 'Description is required' });
+        }
+
+        // Validate description length
+        if (description.length > 15) {
+            return res.status(400).json({ 
+                error: 'Description must be 15 characters or less (10 for ACH, 15 for RTP)' 
+            });
+        }
+
+        // Validate amount format if provided
+        if (amount && !/^\d+\.\d{2}$/.test(amount)) {
+            return res.status(400).json({ 
+                error: 'Amount must be a decimal string with two digits of precision (e.g., "10.00")' 
+            });
+        }
+
+        const transferResponse = await financialManager.plaid.createTransfer({
+            accessToken,
+            accountId,
+            authorizationId,
+            amount,
+            description,
+            metadata,
+            testClockId,
+            facilitatorFee
+        });
+
+        res.json({
+            success: true,
+            transfer: transferResponse.transfer,
+            requestId: transferResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating transfer:', error.message);
+        res.status(500).json({ 
+            error: 'Failed to create transfer', 
+            details: error.message 
+        });
+    }
+});
+
+// Endpoint for canceling a transfer
+app.post('/api/financial/banking/transfer/cancel', authenticateToken, async (req, res) => {
+    try {
+        const { transferId, reasonCode } = req.body;
+
+        if (!transferId) {
+            return res.status(400).json({ error: 'Transfer ID is required' });
+        }
+
+        const cancelResponse = await financialManager.plaid.cancelTransfer(transferId, reasonCode);
+
+        res.json({
+            success: true,
+            requestId: cancelResponse.request_id,
+            message: 'Transfer cancelled successfully'
+        });
+    } catch (error) {
+        console.error('Error canceling transfer:', error.message);
+        res.status(500).json({ 
+            error: 'Failed to cancel transfer', 
+            details: error.message 
+        });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

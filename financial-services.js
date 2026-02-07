@@ -336,6 +336,193 @@ class PlaidService {
 
     return await this.makeRequest('/transactions/get', data);
   }
+
+  // Transfer API Methods
+
+  /**
+   * Create a transfer authorization
+   * @param {Object} params - Transfer authorization parameters
+   * @returns {Promise<Object>} Authorization response
+   */
+  async createTransferAuthorization(params) {
+    const {
+      accessToken,
+      accountId,
+      type,
+      network,
+      amount,
+      achClass,
+      user,
+      ledgerId,
+      wireDetails,
+      device,
+      isoCurrencyCode = 'USD',
+      idempotencyKey,
+      userPresent,
+      originatorClientId,
+      testClockId,
+      rulesetKey
+    } = params;
+
+    // Validate required fields
+    if (!accessToken || !accountId || !type || !network || !amount || !user || !user.legal_name) {
+      throw new Error('Missing required fields for transfer authorization');
+    }
+
+    // Validate type
+    if (!['debit', 'credit'].includes(type)) {
+      throw new Error('Invalid transfer type. Must be "debit" or "credit"');
+    }
+
+    // Validate network
+    const validNetworks = financialConfig.plaid.transfer.networks;
+    if (!validNetworks.includes(network)) {
+      throw new Error(`Invalid network. Must be one of: ${validNetworks.join(', ')}`);
+    }
+
+    // Validate ACH class if network is ACH
+    if ((network === 'ach' || network === 'same-day-ach') && achClass) {
+      const validAchClasses = financialConfig.plaid.transfer.achClasses;
+      if (!validAchClasses.includes(achClass)) {
+        throw new Error(`Invalid ACH class. Must be one of: ${validAchClasses.join(', ')}`);
+      }
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      access_token: accessToken,
+      account_id: accountId,
+      type,
+      network,
+      amount,
+      user
+    };
+
+    // Add optional fields
+    if (ledgerId) data.ledger_id = ledgerId;
+    if (achClass) data.ach_class = achClass;
+    if (wireDetails) data.wire_details = wireDetails;
+    if (device) data.device = device;
+    if (isoCurrencyCode) data.iso_currency_code = isoCurrencyCode;
+    if (idempotencyKey) data.idempotency_key = idempotencyKey;
+    if (userPresent !== undefined) data.user_present = userPresent;
+    if (originatorClientId) data.originator_client_id = originatorClientId;
+    if (testClockId) data.test_clock_id = testClockId;
+    if (rulesetKey) data.ruleset_key = rulesetKey;
+
+    return await this.makeRequest('/transfer/authorization/create', data);
+  }
+
+  /**
+   * Cancel a transfer authorization
+   * @param {string} authorizationId - The authorization ID to cancel
+   * @returns {Promise<Object>} Cancellation response
+   */
+  async cancelTransferAuthorization(authorizationId) {
+    if (!authorizationId) {
+      throw new Error('Authorization ID is required');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      authorization_id: authorizationId
+    };
+
+    return await this.makeRequest('/transfer/authorization/cancel', data);
+  }
+
+  /**
+   * Create a transfer
+   * @param {Object} params - Transfer parameters
+   * @returns {Promise<Object>} Transfer response
+   */
+  async createTransfer(params) {
+    const {
+      accessToken,
+      accountId,
+      authorizationId,
+      amount,
+      description,
+      metadata,
+      testClockId,
+      facilitatorFee
+    } = params;
+
+    // Validate required fields
+    if (!accessToken || !accountId || !authorizationId || !description) {
+      throw new Error('Missing required fields for transfer creation');
+    }
+
+    // Validate description length (max 15 characters for RTP, 10 for ACH)
+    if (description.length > 15) {
+      throw new Error('Description must be 15 characters or less');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      access_token: accessToken,
+      account_id: accountId,
+      authorization_id: authorizationId,
+      description
+    };
+
+    // Add optional fields
+    if (amount) data.amount = amount;
+    if (metadata) {
+      // Validate metadata constraints
+      if (Object.keys(metadata).length > 50) {
+        throw new Error('Metadata cannot have more than 50 key/value pairs');
+      }
+      for (const [key, value] of Object.entries(metadata)) {
+        if (key.length > 40) {
+          throw new Error('Metadata key length cannot exceed 40 characters');
+        }
+        if (typeof value === 'string' && value.length > 500) {
+          throw new Error('Metadata value length cannot exceed 500 characters');
+        }
+      }
+      data.metadata = metadata;
+    }
+    if (testClockId) data.test_clock_id = testClockId;
+    if (facilitatorFee) data.facilitator_fee = facilitatorFee;
+
+    return await this.makeRequest('/transfer/create', data);
+  }
+
+  /**
+   * Cancel a transfer
+   * @param {string} transferId - The transfer ID to cancel
+   * @param {string} reasonCode - Reason code for cancellation (required for RTP)
+   * @returns {Promise<Object>} Cancellation response
+   */
+  async cancelTransfer(transferId, reasonCode) {
+    if (!transferId) {
+      throw new Error('Transfer ID is required');
+    }
+
+    const data = {
+      client_id: this.clientId,
+      secret: this.secret,
+      transfer_id: transferId
+    };
+
+    // Add reason code if provided (required for RTP transfers)
+    if (reasonCode) {
+      const validReasonCodes = [
+        'AC03', 'AM09', 'CUST', 'DUPL', 'FRAD', 'TECH', 'UPAY',
+        'AC14', 'AM06', 'BE05', 'FOCR', 'MS02', 'MS03', 'RR04', 'RUTA'
+      ];
+      if (!validReasonCodes.includes(reasonCode)) {
+        throw new Error(`Invalid reason code. Must be one of: ${validReasonCodes.join(', ')}`);
+      }
+      data.reason_code = reasonCode;
+    }
+
+    return await this.makeRequest('/transfer/cancel', data);
+  }
 }
 
 // Financial Data Manager
