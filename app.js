@@ -17,6 +17,7 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const { PlaidTransferService } = require('./plaid-transfer-service');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -148,6 +149,9 @@ const users = [];
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
+
+// Initialize Plaid Transfer Service
+const plaidTransferService = new PlaidTransferService();
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -361,6 +365,231 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
     }
 });
+
+// ============================================
+// PLAID TRANSFER API ENDPOINTS
+// ============================================
+
+// Endpoint to retrieve a specific transfer
+app.get('/api/financial/transfer/:transferId', authenticateToken, async (req, res) => {
+    try {
+        const { transferId } = req.params;
+        const { authorizationId } = req.query;
+
+        const data = await plaidTransferService.getTransfer(
+            transferId !== 'null' && transferId !== 'undefined' ? transferId : null,
+            authorizationId || null
+        );
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error retrieving transfer:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to retrieve transfer',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Endpoint to list transfers
+app.get('/api/financial/transfers', authenticateToken, async (req, res) => {
+    try {
+        const {
+            startDate,
+            endDate,
+            count,
+            offset,
+            originatorClientId,
+            fundingAccountId
+        } = req.query;
+
+        const data = await plaidTransferService.listTransfers({
+            startDate,
+            endDate,
+            count: count ? parseInt(count) : undefined,
+            offset: offset ? parseInt(offset) : undefined,
+            originatorClientId,
+            fundingAccountId
+        });
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error listing transfers:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to list transfers',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Endpoint to list transfer events
+app.get('/api/financial/transfer/events', authenticateToken, async (req, res) => {
+    try {
+        const {
+            startDate,
+            endDate,
+            transferId,
+            accountId,
+            transferType,
+            eventTypes,
+            sweepId,
+            count,
+            offset,
+            originatorClientId,
+            fundingAccountId
+        } = req.query;
+
+        const data = await plaidTransferService.listTransferEvents({
+            startDate,
+            endDate,
+            transferId,
+            accountId,
+            transferType,
+            eventTypes: eventTypes ? JSON.parse(eventTypes) : undefined,
+            sweepId,
+            count: count ? parseInt(count) : undefined,
+            offset: offset ? parseInt(offset) : undefined,
+            originatorClientId,
+            fundingAccountId
+        });
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error listing transfer events:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to list transfer events',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Endpoint to sync transfer events
+app.post('/api/financial/transfer/events/sync', authenticateToken, express.json(), async (req, res) => {
+    try {
+        const { afterId, count } = req.body;
+
+        if (afterId === undefined || afterId === null) {
+            return res.status(400).json({
+                error: 'afterId is required',
+                message: 'The afterId parameter must be provided (use 0 for initial sync)'
+            });
+        }
+
+        const data = await plaidTransferService.syncTransferEvents(
+            parseInt(afterId),
+            count ? parseInt(count) : undefined
+        );
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error syncing transfer events:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to sync transfer events',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Endpoint to retrieve a specific sweep
+app.get('/api/financial/sweep/:sweepId', authenticateToken, async (req, res) => {
+    try {
+        const { sweepId } = req.params;
+
+        const data = await plaidTransferService.getSweep(sweepId);
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error retrieving sweep:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to retrieve sweep',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Endpoint to list sweeps
+app.get('/api/financial/sweeps', authenticateToken, async (req, res) => {
+    try {
+        const {
+            startDate,
+            endDate,
+            count,
+            offset,
+            amount,
+            status,
+            originatorClientId,
+            fundingAccountId,
+            transferId,
+            trigger
+        } = req.query;
+
+        const data = await plaidTransferService.listSweeps({
+            startDate,
+            endDate,
+            count: count ? parseInt(count) : undefined,
+            offset: offset ? parseInt(offset) : undefined,
+            amount,
+            status,
+            originatorClientId,
+            fundingAccountId,
+            transferId,
+            trigger
+        });
+
+        res.json(data);
+    } catch (error) {
+        logger.error('Error listing sweeps:', error);
+        res.status(error.statusCode || 500).json({
+            error: 'Failed to list sweeps',
+            message: error.message,
+            plaidError: error.plaidErrorCode || null
+        });
+    }
+});
+
+// Webhook endpoint for Plaid Transfer Events
+app.post('/api/webhooks/plaid/transfer', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, environment } = req.body;
+
+        logger.info('Received Plaid webhook:', {
+            webhook_type,
+            webhook_code,
+            environment
+        });
+
+        // Handle TRANSFER_EVENTS_UPDATE webhook
+        if (webhook_type === 'TRANSFER' && webhook_code === 'TRANSFER_EVENTS_UPDATE') {
+            logger.info('TRANSFER_EVENTS_UPDATE webhook received - new transfer events available');
+
+            // In production, you would typically:
+            // 1. Queue a job to fetch new events using /transfer/event/sync
+            // 2. Process and store the events
+            // 3. Trigger any business logic based on event types
+
+            // For now, just acknowledge receipt
+            res.json({ received: true });
+        } else {
+            // Handle other webhook types if needed
+            res.json({ received: true });
+        }
+    } catch (error) {
+        logger.error('Error processing Plaid webhook:', error);
+        res.status(500).json({
+            error: 'Failed to process webhook',
+            message: error.message
+        });
+    }
+});
+
+// ============================================
+// END PLAID TRANSFER API ENDPOINTS
+// ============================================
 
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
