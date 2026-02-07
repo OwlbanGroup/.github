@@ -336,6 +336,121 @@ class PlaidService {
 
     return await this.makeRequest('/transactions/get', data);
   }
+
+  // Transfer API methods use client_id/secret in the request body
+  async makeTransferRequest(endpoint, data = {}) {
+    if (!this.clientId || !this.secret) {
+      throw new Error('Plaid credentials not configured');
+    }
+
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await axios.post(`${this.baseUrl}${endpoint}`, {
+        client_id: this.clientId,
+        secret: this.secret,
+        ...data
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        timeout: financialConfig.errorHandling.timeout
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      throw error;
+    }
+  }
+
+  async getTransfer(transferId, authorizationId) {
+    if (!transferId && !authorizationId) {
+      throw new Error('Either transfer_id or authorization_id is required');
+    }
+    if (transferId && authorizationId) {
+      throw new Error('Only one of transfer_id or authorization_id should be provided');
+    }
+
+    const data = {};
+    if (transferId) data.transfer_id = transferId;
+    if (authorizationId) data.authorization_id = authorizationId;
+
+    return await this.makeTransferRequest('/transfer/get', data);
+  }
+
+  async listTransfers(options = {}) {
+    const data = {};
+    if (options.startDate) data.start_date = options.startDate;
+    if (options.endDate) data.end_date = options.endDate;
+    if (options.count) data.count = options.count;
+    if (options.offset !== undefined) data.offset = options.offset;
+    if (options.originatorClientId) data.originator_client_id = options.originatorClientId;
+    if (options.fundingAccountId) data.funding_account_id = options.fundingAccountId;
+
+    return await this.makeTransferRequest('/transfer/list', data);
+  }
+
+  async listTransferEvents(options = {}) {
+    const data = {};
+    if (options.startDate) data.start_date = options.startDate;
+    if (options.endDate) data.end_date = options.endDate;
+    if (options.transferId) data.transfer_id = options.transferId;
+    if (options.accountId) data.account_id = options.accountId;
+    if (options.transferType) data.transfer_type = options.transferType;
+    if (options.eventTypes) data.event_types = options.eventTypes;
+    if (options.sweepId) data.sweep_id = options.sweepId;
+    if (options.count) data.count = options.count;
+    if (options.offset !== undefined) data.offset = options.offset;
+    if (options.originatorClientId) data.originator_client_id = options.originatorClientId;
+    if (options.fundingAccountId) data.funding_account_id = options.fundingAccountId;
+
+    return await this.makeTransferRequest('/transfer/event/list', data);
+  }
+
+  async syncTransferEvents(afterId, count) {
+    if (afterId === undefined || afterId === null) {
+      throw new Error('after_id is required');
+    }
+
+    const data = { after_id: afterId };
+    if (count) data.count = count;
+
+    return await this.makeTransferRequest('/transfer/event/sync', data);
+  }
+
+  async getSweep(sweepId) {
+    if (!sweepId) {
+      throw new Error('sweep_id is required');
+    }
+
+    return await this.makeTransferRequest('/transfer/sweep/get', { sweep_id: sweepId });
+  }
+
+  async listSweeps(options = {}) {
+    const data = {};
+    if (options.startDate) data.start_date = options.startDate;
+    if (options.endDate) data.end_date = options.endDate;
+    if (options.count) data.count = options.count;
+    if (options.offset !== undefined) data.offset = options.offset;
+    if (options.amount) data.amount = options.amount;
+    if (options.status) data.status = options.status;
+    if (options.originatorClientId) data.originator_client_id = options.originatorClientId;
+    if (options.fundingAccountId) data.funding_account_id = options.fundingAccountId;
+    if (options.transferId) data.transfer_id = options.transferId;
+    if (options.trigger) data.trigger = options.trigger;
+
+    return await this.makeTransferRequest('/transfer/sweep/list', data);
+  }
 }
 
 // Financial Data Manager

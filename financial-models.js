@@ -365,6 +365,232 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+// Plaid Transfer Schema
+const transferSchema = new mongoose.Schema({
+  transferId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  authorizationId: String,
+  achClass: {
+    type: String,
+    enum: ['ccd', 'ppd', 'tel', 'web']
+  },
+  accountId: String,
+  fundingAccountId: String,
+  ledgerId: String,
+  type: {
+    type: String,
+    enum: ['debit', 'credit'],
+    required: true
+  },
+  user: {
+    legalName: String,
+    phoneNumber: String,
+    emailAddress: String,
+    address: {
+      street: String,
+      city: String,
+      region: String,
+      postalCode: String,
+      country: String
+    }
+  },
+  amount: {
+    type: String,
+    required: true
+  },
+  description: String,
+  created: {
+    type: Date,
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'posted', 'settled', 'funds_available', 'cancelled', 'failed', 'returned'],
+    required: true
+  },
+  sweepStatus: {
+    type: String,
+    enum: ['unswept', 'swept', 'swept_settled', 'return_swept', null],
+    default: null
+  },
+  network: {
+    type: String,
+    enum: ['ach', 'same-day-ach', 'rtp', 'wire']
+  },
+  wireDetails: {
+    messageToBeneficiary: String,
+    wireReturnFee: String
+  },
+  cancellable: {
+    type: Boolean,
+    default: false
+  },
+  failureReason: {
+    failureCode: String,
+    achReturnCode: String,
+    description: String
+  },
+  metadata: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
+  },
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  standardReturnWindow: String,
+  unauthorizedReturnWindow: String,
+  expectedSettlementDate: String,
+  expectedFundsAvailableDate: String,
+  originatorClientId: String,
+  refunds: [{
+    id: String,
+    transferId: String,
+    amount: String,
+    status: {
+      type: String,
+      enum: ['pending', 'posted', 'cancelled', 'failed', 'settled', 'returned']
+    },
+    failureReason: {
+      failureCode: String,
+      achReturnCode: String,
+      description: String
+    },
+    ledgerId: String,
+    created: Date,
+    networkTraceId: String
+  }],
+  recurringTransferId: String,
+  expectedSweepSettlementSchedule: [{
+    sweepSettlementDate: String,
+    sweptSettledAmount: String
+  }],
+  facilitatorFee: String,
+  networkTraceId: String,
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Plaid Transfer Event Schema
+const transferEventSchema = new mongoose.Schema({
+  eventId: {
+    type: Number,
+    required: true,
+    unique: true,
+    index: true
+  },
+  timestamp: {
+    type: Date,
+    required: true
+  },
+  eventType: {
+    type: String,
+    enum: [
+      'pending', 'cancelled', 'failed', 'posted', 'settled',
+      'funds_available', 'returned', 'swept', 'swept_settled', 'return_swept',
+      'sweep.pending', 'sweep.posted', 'sweep.settled', 'sweep.returned',
+      'sweep.failed', 'sweep.funds_available',
+      'refund.pending', 'refund.cancelled', 'refund.failed', 'refund.posted',
+      'refund.settled', 'refund.returned', 'refund.swept', 'refund.return_swept'
+    ],
+    required: true
+  },
+  accountId: String,
+  fundingAccountId: String,
+  ledgerId: String,
+  transferId: {
+    type: String,
+    index: true
+  },
+  transferType: {
+    type: String,
+    enum: ['debit', 'credit']
+  },
+  transferAmount: String,
+  failureReason: {
+    failureCode: String,
+    achReturnCode: String,
+    description: String
+  },
+  sweepId: String,
+  sweepAmount: String,
+  refundId: String,
+  originatorClientId: String,
+  intentId: String,
+  wireReturnFee: String,
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Plaid Sweep Schema
+const sweepSchema = new mongoose.Schema({
+  sweepId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  fundingAccountId: {
+    type: String,
+    required: true
+  },
+  ledgerId: String,
+  created: {
+    type: Date,
+    required: true
+  },
+  amount: String,
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  settled: String,
+  expectedFundsAvailableDate: String,
+  status: {
+    type: String,
+    enum: ['pending', 'posted', 'settled', 'funds_available', 'returned', 'failed', null],
+    default: null
+  },
+  trigger: {
+    type: String,
+    enum: ['manual', 'incoming', 'balance_threshold', 'automatic_aggregate', null],
+    default: null
+  },
+  description: String,
+  networkTraceId: String,
+  failureReason: {
+    failureCode: String,
+    description: String
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Indexes for Transfer schemas
+transferSchema.index({ status: 1 });
+transferSchema.index({ created: -1 });
+transferSchema.index({ accountId: 1 });
+transferSchema.index({ type: 1, status: 1 });
+
+transferEventSchema.index({ transferId: 1, timestamp: -1 });
+transferEventSchema.index({ eventType: 1 });
+transferEventSchema.index({ timestamp: -1 });
+transferEventSchema.index({ sweepId: 1 });
+
+sweepSchema.index({ status: 1 });
+sweepSchema.index({ created: -1 });
+sweepSchema.index({ fundingAccountId: 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +599,9 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const Transfer = mongoose.model('Transfer', transferSchema);
+const TransferEvent = mongoose.model('TransferEvent', transferEventSchema);
+const Sweep = mongoose.model('Sweep', sweepSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +610,8 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  Transfer,
+  TransferEvent,
+  Sweep
 };

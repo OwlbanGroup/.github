@@ -362,6 +362,484 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Plaid Transfer Endpoints
+
+// Retrieve a transfer by transfer_id or authorization_id
+app.post('/api/financial/banking/transfer/get', authenticateToken, async (req, res) => {
+    try {
+        const { transfer_id, authorization_id } = req.body;
+
+        if (!transfer_id && !authorization_id) {
+            return res.status(400).json({ error: 'Either transfer_id or authorization_id is required' });
+        }
+        if (transfer_id && authorization_id) {
+            return res.status(400).json({ error: 'Only one of transfer_id or authorization_id should be provided, not both' });
+        }
+
+        const response = await financialManager.plaid.getTransfer(transfer_id, authorization_id);
+        const transfer = response.transfer;
+
+        // Persist transfer to database
+        const { Transfer } = require('./financial-models');
+        await Transfer.findOneAndUpdate(
+            { transferId: transfer.id },
+            {
+                transferId: transfer.id,
+                authorizationId: transfer.authorization_id,
+                achClass: transfer.ach_class,
+                accountId: transfer.account_id,
+                fundingAccountId: transfer.funding_account_id,
+                ledgerId: transfer.ledger_id,
+                type: transfer.type,
+                user: {
+                    legalName: transfer.user?.legal_name,
+                    phoneNumber: transfer.user?.phone_number,
+                    emailAddress: transfer.user?.email_address,
+                    address: transfer.user?.address ? {
+                        street: transfer.user.address.street,
+                        city: transfer.user.address.city,
+                        region: transfer.user.address.region,
+                        postalCode: transfer.user.address.postal_code,
+                        country: transfer.user.address.country
+                    } : undefined
+                },
+                amount: transfer.amount,
+                description: transfer.description,
+                created: new Date(transfer.created),
+                status: transfer.status,
+                sweepStatus: transfer.sweep_status,
+                network: transfer.network,
+                wireDetails: transfer.wire_details ? {
+                    messageToBeneficiary: transfer.wire_details.message_to_beneficiary,
+                    wireReturnFee: transfer.wire_details.wire_return_fee
+                } : undefined,
+                cancellable: transfer.cancellable,
+                failureReason: transfer.failure_reason ? {
+                    failureCode: transfer.failure_reason.failure_code,
+                    achReturnCode: transfer.failure_reason.ach_return_code,
+                    description: transfer.failure_reason.description
+                } : undefined,
+                metadata: transfer.metadata,
+                isoCurrencyCode: transfer.iso_currency_code,
+                standardReturnWindow: transfer.standard_return_window,
+                unauthorizedReturnWindow: transfer.unauthorized_return_window,
+                expectedSettlementDate: transfer.expected_settlement_date,
+                expectedFundsAvailableDate: transfer.expected_funds_available_date,
+                originatorClientId: transfer.originator_client_id,
+                refunds: (transfer.refunds || []).map(r => ({
+                    id: r.id,
+                    transferId: r.transfer_id,
+                    amount: r.amount,
+                    status: r.status,
+                    failureReason: r.failure_reason ? {
+                        failureCode: r.failure_reason.failure_code,
+                        achReturnCode: r.failure_reason.ach_return_code,
+                        description: r.failure_reason.description
+                    } : undefined,
+                    ledgerId: r.ledger_id,
+                    created: r.created ? new Date(r.created) : undefined,
+                    networkTraceId: r.network_trace_id
+                })),
+                recurringTransferId: transfer.recurring_transfer_id,
+                expectedSweepSettlementSchedule: (transfer.expected_sweep_settlement_schedule || []).map(s => ({
+                    sweepSettlementDate: s.sweep_settlement_date,
+                    sweptSettledAmount: s.swept_settled_amount
+                })),
+                facilitatorFee: transfer.facilitator_fee,
+                networkTraceId: transfer.network_trace_id,
+                lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+        );
+
+        res.json({ transfer, request_id: response.request_id });
+    } catch (error) {
+        console.error('Error retrieving transfer:', error.message);
+        res.status(500).json({ error: 'Failed to retrieve transfer', details: error.message });
+    }
+});
+
+// List transfers with optional filters
+app.post('/api/financial/banking/transfer/list', authenticateToken, async (req, res) => {
+    try {
+        const { start_date, end_date, count, offset, originator_client_id, funding_account_id } = req.body;
+
+        const response = await financialManager.plaid.listTransfers({
+            startDate: start_date,
+            endDate: end_date,
+            count,
+            offset,
+            originatorClientId: originator_client_id,
+            fundingAccountId: funding_account_id
+        });
+
+        // Persist transfers to database
+        const { Transfer } = require('./financial-models');
+        for (const transfer of response.transfers || []) {
+            await Transfer.findOneAndUpdate(
+                { transferId: transfer.id },
+                {
+                    transferId: transfer.id,
+                    authorizationId: transfer.authorization_id,
+                    achClass: transfer.ach_class,
+                    accountId: transfer.account_id,
+                    fundingAccountId: transfer.funding_account_id,
+                    ledgerId: transfer.ledger_id,
+                    type: transfer.type,
+                    user: {
+                        legalName: transfer.user?.legal_name,
+                        phoneNumber: transfer.user?.phone_number,
+                        emailAddress: transfer.user?.email_address,
+                        address: transfer.user?.address ? {
+                            street: transfer.user.address.street,
+                            city: transfer.user.address.city,
+                            region: transfer.user.address.region,
+                            postalCode: transfer.user.address.postal_code,
+                            country: transfer.user.address.country
+                        } : undefined
+                    },
+                    amount: transfer.amount,
+                    description: transfer.description,
+                    created: new Date(transfer.created),
+                    status: transfer.status,
+                    sweepStatus: transfer.sweep_status,
+                    network: transfer.network,
+                    cancellable: transfer.cancellable,
+                    failureReason: transfer.failure_reason ? {
+                        failureCode: transfer.failure_reason.failure_code,
+                        achReturnCode: transfer.failure_reason.ach_return_code,
+                        description: transfer.failure_reason.description
+                    } : undefined,
+                    metadata: transfer.metadata,
+                    isoCurrencyCode: transfer.iso_currency_code,
+                    standardReturnWindow: transfer.standard_return_window,
+                    unauthorizedReturnWindow: transfer.unauthorized_return_window,
+                    expectedSettlementDate: transfer.expected_settlement_date,
+                    expectedFundsAvailableDate: transfer.expected_funds_available_date,
+                    originatorClientId: transfer.originator_client_id,
+                    refunds: (transfer.refunds || []).map(r => ({
+                        id: r.id,
+                        transferId: r.transfer_id,
+                        amount: r.amount,
+                        status: r.status,
+                        failureReason: r.failure_reason ? {
+                            failureCode: r.failure_reason.failure_code,
+                            achReturnCode: r.failure_reason.ach_return_code,
+                            description: r.failure_reason.description
+                        } : undefined,
+                        ledgerId: r.ledger_id,
+                        created: r.created ? new Date(r.created) : undefined,
+                        networkTraceId: r.network_trace_id
+                    })),
+                    recurringTransferId: transfer.recurring_transfer_id,
+                    expectedSweepSettlementSchedule: (transfer.expected_sweep_settlement_schedule || []).map(s => ({
+                        sweepSettlementDate: s.sweep_settlement_date,
+                        sweptSettledAmount: s.swept_settled_amount
+                    })),
+                    facilitatorFee: transfer.facilitator_fee,
+                    networkTraceId: transfer.network_trace_id,
+                    lastUpdated: new Date()
+                },
+                { upsert: true, new: true }
+            );
+        }
+
+        res.json({ transfers: response.transfers, request_id: response.request_id });
+    } catch (error) {
+        console.error('Error listing transfers:', error.message);
+        res.status(500).json({ error: 'Failed to list transfers', details: error.message });
+    }
+});
+
+// List transfer events with optional filters
+app.post('/api/financial/banking/transfer/events/list', authenticateToken, async (req, res) => {
+    try {
+        const {
+            start_date, end_date, transfer_id, account_id,
+            transfer_type, event_types, sweep_id, count, offset,
+            originator_client_id, funding_account_id
+        } = req.body;
+
+        const response = await financialManager.plaid.listTransferEvents({
+            startDate: start_date,
+            endDate: end_date,
+            transferId: transfer_id,
+            accountId: account_id,
+            transferType: transfer_type,
+            eventTypes: event_types,
+            sweepId: sweep_id,
+            count,
+            offset,
+            originatorClientId: originator_client_id,
+            fundingAccountId: funding_account_id
+        });
+
+        // Persist transfer events to database
+        const { TransferEvent } = require('./financial-models');
+        for (const event of response.transfer_events || []) {
+            await TransferEvent.findOneAndUpdate(
+                { eventId: event.event_id },
+                {
+                    eventId: event.event_id,
+                    timestamp: new Date(event.timestamp),
+                    eventType: event.event_type,
+                    accountId: event.account_id,
+                    fundingAccountId: event.funding_account_id,
+                    ledgerId: event.ledger_id,
+                    transferId: event.transfer_id,
+                    transferType: event.transfer_type,
+                    transferAmount: event.transfer_amount,
+                    failureReason: event.failure_reason ? {
+                        failureCode: event.failure_reason.failure_code,
+                        achReturnCode: event.failure_reason.ach_return_code,
+                        description: event.failure_reason.description
+                    } : undefined,
+                    sweepId: event.sweep_id,
+                    sweepAmount: event.sweep_amount,
+                    refundId: event.refund_id,
+                    originatorClientId: event.originator_client_id,
+                    intentId: event.intent_id,
+                    wireReturnFee: event.wire_return_fee,
+                    lastUpdated: new Date()
+                },
+                { upsert: true, new: true }
+            );
+        }
+
+        res.json({
+            transfer_events: response.transfer_events,
+            has_more: response.has_more,
+            request_id: response.request_id
+        });
+    } catch (error) {
+        console.error('Error listing transfer events:', error.message);
+        res.status(500).json({ error: 'Failed to list transfer events', details: error.message });
+    }
+});
+
+// Sync transfer events (get events after a specific event_id)
+app.post('/api/financial/banking/transfer/events/sync', authenticateToken, async (req, res) => {
+    try {
+        const { after_id, count } = req.body;
+
+        if (after_id === undefined || after_id === null) {
+            return res.status(400).json({ error: 'after_id is required' });
+        }
+
+        const response = await financialManager.plaid.syncTransferEvents(after_id, count);
+
+        // Persist synced transfer events to database
+        const { TransferEvent } = require('./financial-models');
+        for (const event of response.transfer_events || []) {
+            await TransferEvent.findOneAndUpdate(
+                { eventId: event.event_id },
+                {
+                    eventId: event.event_id,
+                    timestamp: new Date(event.timestamp),
+                    eventType: event.event_type,
+                    accountId: event.account_id,
+                    fundingAccountId: event.funding_account_id,
+                    ledgerId: event.ledger_id,
+                    transferId: event.transfer_id,
+                    transferType: event.transfer_type,
+                    transferAmount: event.transfer_amount,
+                    failureReason: event.failure_reason ? {
+                        failureCode: event.failure_reason.failure_code,
+                        achReturnCode: event.failure_reason.ach_return_code,
+                        description: event.failure_reason.description
+                    } : undefined,
+                    sweepId: event.sweep_id,
+                    sweepAmount: event.sweep_amount,
+                    refundId: event.refund_id,
+                    originatorClientId: event.originator_client_id,
+                    intentId: event.intent_id,
+                    wireReturnFee: event.wire_return_fee,
+                    lastUpdated: new Date()
+                },
+                { upsert: true, new: true }
+            );
+        }
+
+        res.json({
+            transfer_events: response.transfer_events,
+            has_more: response.has_more,
+            request_id: response.request_id
+        });
+    } catch (error) {
+        console.error('Error syncing transfer events:', error.message);
+        res.status(500).json({ error: 'Failed to sync transfer events', details: error.message });
+    }
+});
+
+// Retrieve a sweep by sweep_id
+app.post('/api/financial/banking/transfer/sweep/get', authenticateToken, async (req, res) => {
+    try {
+        const { sweep_id } = req.body;
+
+        if (!sweep_id) {
+            return res.status(400).json({ error: 'sweep_id is required' });
+        }
+
+        const response = await financialManager.plaid.getSweep(sweep_id);
+        const sweep = response.sweep;
+
+        // Persist sweep to database
+        const { Sweep } = require('./financial-models');
+        await Sweep.findOneAndUpdate(
+            { sweepId: sweep.id },
+            {
+                sweepId: sweep.id,
+                fundingAccountId: sweep.funding_account_id,
+                ledgerId: sweep.ledger_id,
+                created: new Date(sweep.created),
+                amount: sweep.amount,
+                isoCurrencyCode: sweep.iso_currency_code,
+                settled: sweep.settled,
+                expectedFundsAvailableDate: sweep.expected_funds_available_date,
+                status: sweep.status,
+                trigger: sweep.trigger,
+                description: sweep.description,
+                networkTraceId: sweep.network_trace_id,
+                failureReason: sweep.failure_reason ? {
+                    failureCode: sweep.failure_reason.failure_code,
+                    description: sweep.failure_reason.description
+                } : undefined,
+                lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+        );
+
+        res.json({ sweep, request_id: response.request_id });
+    } catch (error) {
+        console.error('Error retrieving sweep:', error.message);
+        res.status(500).json({ error: 'Failed to retrieve sweep', details: error.message });
+    }
+});
+
+// List sweeps with optional filters
+app.post('/api/financial/banking/transfer/sweep/list', authenticateToken, async (req, res) => {
+    try {
+        const {
+            start_date, end_date, count, offset, amount,
+            status, originator_client_id, funding_account_id,
+            transfer_id, trigger
+        } = req.body;
+
+        const response = await financialManager.plaid.listSweeps({
+            startDate: start_date,
+            endDate: end_date,
+            count,
+            offset,
+            amount,
+            status,
+            originatorClientId: originator_client_id,
+            fundingAccountId: funding_account_id,
+            transferId: transfer_id,
+            trigger
+        });
+
+        // Persist sweeps to database
+        const { Sweep } = require('./financial-models');
+        for (const sweep of response.sweeps || []) {
+            await Sweep.findOneAndUpdate(
+                { sweepId: sweep.id },
+                {
+                    sweepId: sweep.id,
+                    fundingAccountId: sweep.funding_account_id,
+                    ledgerId: sweep.ledger_id,
+                    created: new Date(sweep.created),
+                    amount: sweep.amount,
+                    isoCurrencyCode: sweep.iso_currency_code,
+                    settled: sweep.settled,
+                    expectedFundsAvailableDate: sweep.expected_funds_available_date,
+                    status: sweep.status,
+                    trigger: sweep.trigger,
+                    description: sweep.description,
+                    networkTraceId: sweep.network_trace_id,
+                    failureReason: sweep.failure_reason ? {
+                        failureCode: sweep.failure_reason.failure_code,
+                        description: sweep.failure_reason.description
+                    } : undefined,
+                    lastUpdated: new Date()
+                },
+                { upsert: true, new: true }
+            );
+        }
+
+        res.json({ sweeps: response.sweeps, request_id: response.request_id });
+    } catch (error) {
+        console.error('Error listing sweeps:', error.message);
+        res.status(500).json({ error: 'Failed to list sweeps', details: error.message });
+    }
+});
+
+// Plaid Transfer Webhook - TRANSFER_EVENTS_UPDATE
+app.post('/api/webhooks/plaid/transfer', async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, environment } = req.body;
+
+        if (webhook_type !== 'TRANSFER') {
+            return res.status(400).json({ error: 'Invalid webhook type' });
+        }
+
+        if (webhook_code === 'TRANSFER_EVENTS_UPDATE') {
+            console.log(`Plaid Transfer webhook received: ${webhook_code} (env: ${environment})`);
+
+            // Fetch new events using sync endpoint starting from the last known event
+            const { TransferEvent } = require('./financial-models');
+            const lastEvent = await TransferEvent.findOne().sort({ eventId: -1 }).lean();
+            const afterId = lastEvent ? lastEvent.eventId : 0;
+
+            const response = await financialManager.plaid.syncTransferEvents(afterId);
+
+            // Persist new events to database
+            for (const event of response.transfer_events || []) {
+                await TransferEvent.findOneAndUpdate(
+                    { eventId: event.event_id },
+                    {
+                        eventId: event.event_id,
+                        timestamp: new Date(event.timestamp),
+                        eventType: event.event_type,
+                        accountId: event.account_id,
+                        fundingAccountId: event.funding_account_id,
+                        ledgerId: event.ledger_id,
+                        transferId: event.transfer_id,
+                        transferType: event.transfer_type,
+                        transferAmount: event.transfer_amount,
+                        failureReason: event.failure_reason ? {
+                            failureCode: event.failure_reason.failure_code,
+                            achReturnCode: event.failure_reason.ach_return_code,
+                            description: event.failure_reason.description
+                        } : undefined,
+                        sweepId: event.sweep_id,
+                        sweepAmount: event.sweep_amount,
+                        refundId: event.refund_id,
+                        originatorClientId: event.originator_client_id,
+                        intentId: event.intent_id,
+                        wireReturnFee: event.wire_return_fee,
+                        lastUpdated: new Date()
+                    },
+                    { upsert: true, new: true }
+                );
+            }
+
+            // Emit real-time notification via WebSocket
+            io.emit('transfer-events-update', {
+                eventCount: (response.transfer_events || []).length,
+                hasMore: response.has_more,
+                timestamp: new Date().toISOString()
+            });
+
+            console.log(`Processed ${(response.transfer_events || []).length} new transfer events`);
+        }
+
+        res.json({ received: true });
+    } catch (error) {
+        console.error('Error processing Plaid transfer webhook:', error.message);
+        res.status(500).json({ error: 'Webhook processing failed', details: error.message });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {
