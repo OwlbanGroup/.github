@@ -11,17 +11,29 @@ A comprehensive, enterprise-grade AI dashboard integrating multiple AI platforms
 - **AWS SageMaker**: ML model training and deployment
 - **Hugging Face**: Text generation, image generation, code completion, sentiment analysis
 
+### 💳 Payment & Billing Infrastructure (NEW!)
+- **Stripe Integration**: Full payment processing with PCI compliance
+- **Invoice Management**: Create, track, and manage invoices
+- **Refund Processing**: Full and partial refunds with audit trail
+- **Bank Reconciliation**: Automatic and manual transaction matching
+- **Admin Dashboard**: MRR, churn, revenue analytics, and KPIs
+- **Webhook Handling**: Idempotent webhook processing with retry logic
+- **RBAC**: Role-based access control for finance operations
+- **Audit Logging**: Complete audit trail for SOC2 compliance
+
 ### 🛡️ Enterprise Security & Performance
 - JWT-based authentication
 - Rate limiting and security headers
 - Redis caching for performance
 - MongoDB for persistent storage
+- PostgreSQL for payment transactions
 - Real-time WebSocket collaboration
 
 ### 📊 Advanced Analytics & Monitoring
 - Prometheus metrics collection
 - Real-time GPU monitoring (NVIDIA)
 - AI-powered analytics with TensorFlow.js
+- Financial metrics and revenue tracking
 - Docker & Kubernetes deployment ready
 
 ### 🎨 Modern UI/UX
@@ -36,6 +48,8 @@ A comprehensive, enterprise-grade AI dashboard integrating multiple AI platforms
 - Node.js 18+
 - MongoDB (optional, for user management)
 - Redis (optional, for caching)
+- PostgreSQL 12+ (optional, for payment infrastructure)
+- Stripe account (optional, for payment processing)
 - NVIDIA GPU (optional, for GPU monitoring)
 
 ### Installation
@@ -72,8 +86,25 @@ A comprehensive, enterprise-grade AI dashboard integrating multiple AI platforms
    MONGODB_URI=mongodb://localhost:27017/dashboard
    REDIS_URL=redis://localhost:6379
 
+   # Payment Infrastructure (Optional)
+   POSTGRES_HOST=localhost
+   POSTGRES_DB=blackbox_payments
+   POSTGRES_USER=postgres
+   POSTGRES_PASSWORD=your_password
+   STRIPE_SECRET_KEY=sk_test_your_key
+   RUN_PAYMENT_MIGRATIONS=true
+
    # Security
    JWT_SECRET=your_jwt_secret
+   ```
+
+4. **Setup Payment Infrastructure** (Optional - see [Payment Quick Start](PAYMENT-QUICKSTART.md))
+   ```bash
+   # Create PostgreSQL database
+   createdb blackbox_payments
+   
+   # Migrations run automatically on first start
+   # Or run manually: psql -d blackbox_payments -f migrations/001_create_payment_tables.sql
    ```
 
 ### Running the Application
@@ -185,6 +216,22 @@ ai-dashboard/
 - `GET /api/nvidia/instances` - List NVIDIA cloud instances
 - `POST /api/nvidia/deploy` - Deploy models to NVIDIA cloud
 - `GET /api/nvidia/org` - Get NVIDIA organization info
+
+### Payment & Billing (Protected - Requires Finance Role)
+- `GET /api/admin/overview` - Dashboard KPIs (MRR, churn, revenue)
+- `GET /api/admin/customers/:id/usage` - Customer usage timeline
+- `GET /api/transactions` - List transactions with filters
+- `GET /api/transactions/:id` - Get transaction details
+- `POST /api/transactions/:id/refund` - Create refund
+- `GET /api/invoices` - List invoices
+- `POST /api/invoices` - Create invoice
+- `POST /api/invoices/:id/pay` - Pay invoice with Stripe
+- `POST /api/webhooks/stripe` - Stripe webhook endpoint
+- `GET /api/reconciliation/matches` - List reconciliation matches
+- `POST /api/reconciliation/match` - Create manual match
+- `POST /api/reconciliation/auto-match` - Run auto-reconciliation
+
+**Full API Documentation:** See [PAYMENT-API.yaml](PAYMENT-API.yaml) for OpenAPI spec
 
 ### System Endpoints
 - `GET /api/operations` - Operations KPIs

@@ -1,0 +1,730 @@
+openapi: 3.0.3
+info:
+  title: Blackbox AI Payment & Billing API
+  version: "1.0.0"
+  description: |
+    Complete payment infrastructure API for Blackbox AI platform.
+    Includes admin dashboard, transactions, webhooks, reconciliation, and refunds.
+    
+    ## Authentication
+    All protected endpoints require JWT authentication via Bearer token.
+    
+    ## RBAC Roles
+    - **admin**: Full access to all payment operations
+    - **finance**: Access to transactions, invoices, reconciliation
+    - **support**: Read-only access to customer data and transactions
+    - **user**: Basic access to own payment data
+    
+  contact:
+    name: Blackbox AI Support
+    url: https://blackbox.ai/support
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.blackbox.ai/v1
+    description: Production server
+  - url: http://localhost:3000
+    description: Development server
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Admin
+    description: Admin dashboard and analytics
+  - name: Transactions
+    description: Payment transaction management
+  - name: Invoices
+    description: Invoice creation and management
+  - name: Refunds
+    description: Refund processing
+  - name: Webhooks
+    description: Payment processor webhooks
+  - name: Reconciliation
+    description: Bank transaction reconciliation
+
+paths:
+  /api/admin/overview:
+    get:
+      tags: [Admin]
+      summary: Get dashboard overview with KPIs
+      description: Returns MRR, churn, revenue, and other key metrics
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Dashboard overview data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/customers/{customerId}/usage:
+    get:
+      tags: [Admin]
+      summary: Get customer usage and billing timeline
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Customer usage data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerUsage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/transactions:
+    get:
+      tags: [Transactions]
+      summary: List transactions with filters
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, settled, failed, refunded]
+        - name: processor
+          in: query
+          schema:
+            type: string
+        - name: customerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: List of transactions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /api/transactions/{id}:
+    get:
+      tags: [Transactions]
+      summary: Get transaction details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      transaction:
+                        $ref: '#/components/schemas/Transaction'
+                      refunds:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Refund'
+
+  /api/transactions/{id}/refund:
+    post:
+      tags: [Refunds]
+      summary: Create a refund for a transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: number
+                  format: float
+                  description: Refund amount (omit for full refund)
+                reason:
+                  type: string
+                  description: Reason for refund
+      responses:
+        '200':
+          description: Refund created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      refund:
+                        $ref: '#/components/schemas/Refund'
+                      stripeRefund:
+                        type: object
+
+  /api/invoices:
+    get:
+      tags: [Invoices]
+      summary: List invoices
+      parameters:
+        - name: customerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [draft, open, paid, void, uncollectible]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+
+    post:
+      tags: [Invoices]
+      summary: Create a new invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvoiceRequest'
+      responses:
+        '201':
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Invoice'
+
+  /api/invoices/{id}/pay:
+    post:
+      tags: [Invoices]
+      summary: Pay an invoice
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - paymentMethodId
+              properties:
+                paymentMethodId:
+                  type: string
+                  description: Stripe payment method ID
+      responses:
+        '200':
+          description: Payment processed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      transaction:
+                        $ref: '#/components/schemas/Transaction'
+                      status:
+                        type: string
+
+  /api/webhooks/stripe:
+    post:
+      tags: [Webhooks]
+      summary: Stripe webhook endpoint
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Webhook received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  received:
+                    type: boolean
+                  processed:
+                    type: boolean
+
+  /api/reconciliation/matches:
+    get:
+      tags: [Reconciliation]
+      summary: List reconciliation matches
+      parameters:
+        - name: method
+          in: query
+          schema:
+            type: string
+            enum: [auto, manual]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of reconciliation matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReconciliationMatch'
+
+  /api/reconciliation/match:
+    post:
+      tags: [Reconciliation]
+      summary: Create manual reconciliation match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - transactionId
+                - bankTxnId
+                - bankTxnDate
+                - bankAmount
+              properties:
+                transactionId:
+                  type: string
+                  format: uuid
+                bankTxnId:
+                  type: string
+                bankTxnDate:
+                  type: string
+                  format: date-time
+                bankAmount:
+                  type: number
+                  format: float
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Match created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/ReconciliationMatch'
+
+  /api/reconciliation/auto-match:
+    post:
+      tags: [Reconciliation]
+      summary: Run automatic reconciliation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bankTransactions
+              properties:
+                bankTransactions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      date:
+                        type: string
+                        format: date-time
+                      amount:
+                        type: number
+      responses:
+        '200':
+          description: Auto-match results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      matched:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ReconciliationMatch'
+                      unmatched:
+                        type: array
+                      summary:
+                        type: object
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    DashboardOverview:
+      type: object
+      properties:
+        mrr:
+          type: number
+          description: Monthly Recurring Revenue
+        net_new_mrr:
+          type: number
+        cash_balance:
+          type: number
+        active_customers:
+          type: integer
+        churn_rate:
+          type: number
+        total_revenue:
+          type: number
+        net_revenue:
+          type: number
+        total_fees:
+          type: number
+        total_transactions:
+          type: integer
+        avg_transaction_value:
+          type: number
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending, settled, failed, refunded]
+        processor:
+          type: string
+        processor_id:
+          type: string
+        processor_fee:
+          type: number
+        net_amount:
+          type: number
+        payment_method:
+          type: string
+        card_last4:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        settled_at:
+          type: string
+          format: date-time
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        invoice_number:
+          type: string
+        amount_due:
+          type: number
+        amount_paid:
+          type: number
+        currency:
+          type: string
+        due_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [draft, open, paid, void, uncollectible]
+        line_items:
+          type: array
+          items:
+            type: object
+        created_at:
+          type: string
+          format: date-time
+
+    Refund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        transaction_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        currency:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, succeeded, failed, canceled]
+        processor:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    ReconciliationMatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        transaction_id:
+          type: string
+          format: uuid
+        bank_txn_id:
+          type: string
+        bank_amount:
+          type: number
+        matched_amount:
+          type: number
+        difference:
+          type: number
+        confidence_score:
+          type: number
+        method:
+          type: string
+          enum: [auto, manual]
+        matched_at:
+          type: string
+          format: date-time
+
+    CreateInvoiceRequest:
+      type: object
+      required:
+        - customerId
+        - lineItems
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        lineItems:
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+              amount:
+                type: number
+              quantity:
+                type: integer
+        dueDate:
+          type: string
+          format: date-time
+        taxAmount:
+          type: number
+        discountAmount:
+          type: number
+
+    CustomerUsage:
+      type: object
+      properties:
+        customer:
+          type: object
+        transactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        invoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invoice'
+        usage:
+          type: object
+          properties:
+            total_spent:
+              type: number
+            total_invoices:
+              type: integer
+            paid_invoices:
+              type: integer
+            outstanding_balance:
+              type: number
+
+    Pagination:
+      type: object
+      properties:
+        limit:
+          type: integer
+        offset:
+          type: integer
+        total:
+          type: integer
+
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+        message:
+          type: string
+
+  responses:
+    Unauthorized:
+      description: Unauthorized - Invalid or missing JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    Forbidden:
+      description: Forbidden - Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

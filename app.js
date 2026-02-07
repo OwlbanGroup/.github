@@ -28,6 +28,18 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Payment Infrastructure
+const paymentDB = require('./models/payment-db');
+const paymentService = require('./services/payment-services');
+const { requirePermission, requireFinance, requireAdmin } = require('./middleware/rbac');
+const { auditLog, auditSensitiveOperation } = require('./middleware/auditLogger');
+
+// Payment Routes
+const adminRoutes = require('./routes/admin');
+const paymentRoutes = require('./routes/payments');
+const webhookRoutes = require('./routes/webhooks');
+const reconciliationRoutes = require('./routes/reconciliation');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -198,6 +210,12 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Serve static files from the dashboard directory
 app.use(express.static('dashboard'));
+
+// Payment Infrastructure Routes (with authentication and RBAC)
+app.use('/api/admin', authenticateToken, requireFinance, auditLog({ action: 'admin', objectType: 'admin' }), adminRoutes);
+app.use('/api/transactions', authenticateToken, requirePermission('transactions:view'), auditLog({ action: 'transaction', objectType: 'transaction' }), paymentRoutes);
+app.use('/api/webhooks', webhookRoutes); // No auth - uses signature verification
+app.use('/api/reconciliation', authenticateToken, requirePermission('reconciliation:view'), auditLog({ action: 'reconciliation', objectType: 'reconciliation' }), reconciliationRoutes);
 
 // Public endpoints for testing (no authentication required)
 app.get('/health', (req, res) => {
@@ -1186,6 +1204,27 @@ app.use('*', (req, res) => {
 // Start server
 async function startServer() {
     try {
+        // Initialize Payment Infrastructure
+        console.log('🔧 Initializing payment infrastructure...');
+        
+        try {
+            await paymentDB.connect();
+            
+            // Run migrations if enabled
+            if (process.env.RUN_PAYMENT_MIGRATIONS === 'true') {
+                console.log('📦 Running payment database migrations...');
+                await paymentDB.runMigrations();
+            }
+            
+            // Initialize payment service
+            paymentService.initialize();
+            
+            console.log('✅ Payment infrastructure initialized');
+        } catch (error) {
+            console.warn('⚠️ Payment infrastructure initialization failed:', error.message);
+            console.warn('⚠️ Payment features will be disabled');
+        }
+        
         // Find available port if needed
         const finalPort = await findAvailablePort(port);
         if (finalPort !== port) {
@@ -1197,6 +1236,7 @@ async function startServer() {
             console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
             console.log(`🔗 WebSocket server enabled for real-time features`);
             console.log(`📈 Financial data integration active`);
+            console.log(`💳 Payment infrastructure: ${paymentDB.isConnected ? 'enabled' : 'disabled'}`);
             console.log(`🤖 AI services: OpenAI, Hugging Face, Google Cloud, Azure, AWS, NVIDIA`);
             console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
         });
