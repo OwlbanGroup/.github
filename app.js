@@ -28,6 +28,9 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Import Transfer for Platforms routes
+const transferPlatformRoutes = require('./transfer-platform-routes');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -198,6 +201,9 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Serve static files from the dashboard directory
 app.use(express.static('dashboard'));
+
+// Transfer for Platforms API routes
+app.use('/api/transfer', authenticateToken, transferPlatformRoutes);
 
 // Public endpoints for testing (no authentication required)
 app.get('/health', (req, res) => {

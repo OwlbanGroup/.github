@@ -7,6 +7,7 @@ Comprehensive API documentation for the AI Dashboard application.
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
 - [Financial Data](#financial-data)
+- [Transfer for Platforms](#transfer-for-platforms)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
 - [Error Handling](#error-handling)
@@ -423,6 +424,399 @@ Authorization: Bearer <token>
   }
 }
 ```
+
+## 💸 Transfer for Platforms
+
+The Transfer for Platforms API enables platforms to onboard originators (businesses) for ACH transfers through Plaid. All endpoints require authentication.
+
+### Create Originator
+
+Create an originator for Transfer for Platforms customers.
+
+```http
+POST /api/transfer/platform/originator/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "originator_client_id": "6a65dh3d1h0d1027121ak184",
+  "tos_acceptance_metadata": {
+    "agreement_accepted": true,
+    "originator_ip_address": "192.0.2.42",
+    "agreement_accepted_at": "2024-01-15T14:42:19.350Z"
+  },
+  "originator_reviewed_at": "2024-01-15T20:22:21Z",
+  "webhook": "https://webhook.example.com/plaid"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "request_id": "saKrIBuEB9qJZno",
+  "data": {
+    "originator_client_id": "6a65dh3d1h0d1027121ak184",
+    "status": "submitted"
+  }
+}
+```
+
+### Create Person
+
+Create a person associated with an originator (beneficial owner or control person).
+
+```http
+POST /api/transfer/platform/person/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "originator_client_id": "6a65dh3d1h0d1027121ak184",
+  "name": {
+    "given_name": "John",
+    "family_name": "Doe"
+  },
+  "email_address": "john.doe@example.com",
+  "phone_number": "+12223334444",
+  "address": {
+    "street": "123 Main St",
+    "street2": "Apt 456",
+    "city": "San Francisco",
+    "region": "CA",
+    "postal_code": "94105",
+    "country": "US"
+  },
+  "id_number": {
+    "type": "us_ssn",
+    "value": "123456789"
+  },
+  "date_of_birth": "1990-01-15",
+  "relationship_to_originator": "BENEFICIAL_OWNER",
+  "ownership_percentage": 50,
+  "title": "CEO"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "person_id": "4aa32e78-0cb3-4c13-b45e-7f9f2fc709d1",
+  "request_id": "qpCtcJz6g3fhMdJ"
+}
+```
+
+### Submit Requirements
+
+Submit additional onboarding information required by Plaid.
+
+```http
+POST /api/transfer/platform/requirement/submit
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "originator_client_id": "6a65dh3d1h0d1027121ak184",
+  "requirement_submissions": [
+    {
+      "requirement_type": "BUSINESS_NAME",
+      "value": "Acme Corporation Inc."
+    },
+    {
+      "requirement_type": "BUSINESS_EIN",
+      "value": "12-3456789"
+    },
+    {
+      "requirement_type": "BUSINESS_ORG_TYPE",
+      "value": "LIMITED LIABILITY COMPANY"
+    },
+    {
+      "requirement_type": "BUSINESS_INDUSTRY",
+      "value": "TECHNOLOGY"
+    },
+    {
+      "requirement_type": "BUSINESS_ADDRESS",
+      "value": "{\"city\":\"San Francisco\",\"country\":\"US\",\"postal_code\":\"94105\",\"region\":\"CA\",\"street\":\"123 Market St\",\"street2\":\"Suite 400\"}"
+    },
+    {
+      "requirement_type": "PERSON_NAME",
+      "person_id": "4aa32e78-0cb3-4c13-b45e-7f9f2fc709d1",
+      "value": "{\"given_name\":\"Jane\",\"family_name\":\"Smith\"}"
+    }
+  ]
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "request_id": "saKrIBuEB9qJZno",
+  "submissions_count": 6
+}
+```
+
+### Submit Document
+
+Upload documentation for verification (multipart/form-data).
+
+```http
+POST /api/transfer/platform/document/submit
+Authorization: Bearer <token>
+Content-Type: multipart/form-data
+
+originator_client_id: 6a65dh3d1h0d1027121ak184
+requirement_type: BUSINESS_ADDRESS_VALIDATION
+person_id: 4aa32e78-0cb3-4c13-b45e-7f9f2fc709d1 (optional)
+document_submission: [file]
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "request_id": "YkP5Aq2x9LkZQb7",
+  "document_id": "507f1f77bcf86cd799439011"
+}
+```
+
+### Get Originator Status
+
+Get the onboarding status of an originator.
+
+```http
+POST /api/transfer/originator/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "originator_client_id": "6a65dh3d1h0d1027121ak184"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "originator": {
+    "client_id": "6a65dh3d1h0d1027121ak184",
+    "transfer_diligence_status": "approved",
+    "company_name": "Acme Corporation Inc.",
+    "outstanding_requirements": []
+  },
+  "request_id": "saKrIBuEB9qJZno"
+}
+```
+
+**Diligence Status Values:**
+- `not_submitted`: Originator has not been submitted
+- `submitted`: Originator has been submitted for review
+- `under_review`: Plaid is reviewing the originator
+- `approved`: Originator has been approved
+- `denied`: Originator has been denied
+- `more_information_required`: Additional information is needed
+
+### List Originators
+
+Get the status of all originators.
+
+```http
+POST /api/transfer/originator/list
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "count": 25,
+  "offset": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "originators": [
+    {
+      "client_id": "6a65dh3d1h0d1027121ak184",
+      "transfer_diligence_status": "approved"
+    },
+    {
+      "client_id": "8g89as4d2k1d9852938ba019",
+      "transfer_diligence_status": "under_review"
+    }
+  ],
+  "request_id": "4zlKapIkTm8p5KM",
+  "count": 2
+}
+```
+
+### Create Funding Account
+
+Create a new funding account for an originator.
+
+```http
+POST /api/transfer/originator/funding_account/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "originator_client_id": "6a65dh3d1h0d1027121ak184",
+  "funding_account": {
+    "access_token": "access-sandbox-71e02f71-0960-4a27-abd2-5631e04f2175",
+    "account_id": "3gE5gnRzNyfXpBK5wEEKcymJ5albGVUqg77gr",
+    "display_name": "Primary Business Checking"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "funding_account_id": "fa_1234567890abcdef",
+  "request_id": "saKrIBuEB9qJZno"
+}
+```
+
+### Helper Endpoints
+
+These endpoints provide access to locally stored data for easier management.
+
+#### Get Persons for Originator
+
+```http
+GET /api/transfer/originator/:originator_client_id/persons
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "persons": [
+    {
+      "personId": "4aa32e78-0cb3-4c13-b45e-7f9f2fc709d1",
+      "originatorClientId": "6a65dh3d1h0d1027121ak184",
+      "name": {
+        "givenName": "John",
+        "familyName": "Doe"
+      },
+      "emailAddress": "john.doe@example.com",
+      "relationshipToOriginator": "BENEFICIAL_OWNER",
+      "ownershipPercentage": 50
+    }
+  ],
+  "count": 1
+}
+```
+
+#### Get Requirement Submissions
+
+```http
+GET /api/transfer/originator/:originator_client_id/requirements
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "submissions": [
+    {
+      "requirementType": "BUSINESS_NAME",
+      "value": "Acme Corporation Inc.",
+      "status": "approved",
+      "submittedAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "count": 1
+}
+```
+
+#### Get Document Submissions
+
+```http
+GET /api/transfer/originator/:originator_client_id/documents
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "documents": [
+    {
+      "requirementType": "BUSINESS_ADDRESS_VALIDATION",
+      "documentName": "proof_of_address.pdf",
+      "status": "approved",
+      "submittedAt": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "count": 1
+}
+```
+
+### Requirement Types
+
+Common requirement types include:
+
+**Business Requirements:**
+- `BUSINESS_NAME`: Legal business name
+- `BUSINESS_EIN`: Employer Identification Number
+- `BUSINESS_ORG_TYPE`: Organization type (e.g., LLC, Corporation)
+- `BUSINESS_INDUSTRY`: Industry classification
+- `BUSINESS_ADDRESS`: Business address (JSON string)
+- `BUSINESS_WEBSITE`: Company website URL
+- `BUSINESS_PRODUCT_DESCRIPTION`: Description of products/services
+- `BUSINESS_BANK_ACCOUNT`: Bank account information (JSON string)
+- `ASSOCIATED_PEOPLE`: Array of person IDs (JSON string)
+
+**Person Requirements:**
+- `PERSON_NAME`: Person's legal name (JSON string)
+- `PERSON_ID_NUMBER`: ID number (JSON string with type and value)
+- `PERSON_ADDRESS`: Home address (JSON string)
+- `PERSON_DOB`: Date of birth (YYYY-MM-DD)
+- `PERSON_EMAIL`: Email address
+- `PERSON_PHONE`: Phone number (E.164 format)
+- `PERSON_RELATIONSHIP`: Relationship to business
+- `PERSON_PERCENT_OWNERSHIP`: Ownership percentage (25-100)
+- `PERSON_TITLE`: Job title
+
+**Document Requirements:**
+- `BUSINESS_ADDRESS_VALIDATION`: Proof of business address
+- `PERSON_ID_VERIFICATION`: Government-issued ID
+- `BUSINESS_FORMATION_DOCUMENTS`: Articles of incorporation, etc.
+
+### ID Number Types
+
+Supported ID number types by country:
+
+- **US**: `us_ssn`, `us_ssn_last_4`
+- **Canada**: `ca_sin`
+- **UK**: Various regional types
+- **Other**: See Plaid documentation for complete list
+
+### Validation Rules
+
+**Email Address:**
+- Must be valid email format
+- No leading or trailing spaces
+
+**Phone Number:**
+- Must be in E.164 format (e.g., `+12223334444`)
+- Includes country code with `+` prefix
+
+**Address:**
+- `country`: 2-letter ISO 3166-1 alpha-2 code (e.g., `US`, `CA`)
+- `region`: ISO 3166-2 subdivision code (e.g., `CA` for California)
+- `street`: Max 80 characters
+- `street2`: Max 50 characters (optional)
+
+**Dates:**
+- Must be in ISO8601 format
+- `date_of_birth`: YYYY-MM-DD format
+- Timestamps: Full ISO8601 with timezone
 
 ## ☁️ NVIDIA Cloud Services
 
