@@ -362,6 +362,273 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Bank Account Management Endpoints
+
+// Create a new bank account
+app.post('/api/financial/banking/accounts', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.username;
+        const accountData = req.body;
+
+        if (!accountData.accountName || !accountData.accountType || !accountData.accountNumber) {
+            return res.status(400).json({ error: 'Account name, type, and number are required' });
+        }
+
+        const bankAccount = await financialManager.createBankAccount(userId, accountData);
+        res.status(201).json({
+            success: true,
+            account: bankAccount
+        });
+    } catch (error) {
+        console.error('Error creating bank account:', error.message);
+        res.status(500).json({ error: 'Failed to create bank account', details: error.message });
+    }
+});
+
+// Get all bank accounts for a user
+app.get('/api/financial/banking/accounts', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.username;
+        const { status, accountType } = req.query;
+
+        const filters = {};
+        if (status) filters.status = status;
+        if (accountType) filters.accountType = accountType;
+
+        const accounts = await financialManager.getBankAccounts(userId, filters);
+        res.json({
+            success: true,
+            accounts,
+            count: accounts.length
+        });
+    } catch (error) {
+        console.error('Error fetching bank accounts:', error.message);
+        res.status(500).json({ error: 'Failed to fetch bank accounts', details: error.message });
+    }
+});
+
+// Get a specific bank account
+app.get('/api/financial/banking/accounts/:accountId', authenticateToken, async (req, res) => {
+    try {
+        const { accountId } = req.params;
+        const account = await financialManager.getBankAccountById(accountId);
+        res.json({
+            success: true,
+            account
+        });
+    } catch (error) {
+        console.error('Error fetching bank account:', error.message);
+        res.status(500).json({ error: 'Failed to fetch bank account', details: error.message });
+    }
+});
+
+// Update a bank account
+app.put('/api/financial/banking/accounts/:accountId', authenticateToken, async (req, res) => {
+    try {
+        const { accountId } = req.params;
+        const updateData = req.body;
+
+        const account = await financialManager.updateBankAccount(accountId, updateData);
+        res.json({
+            success: true,
+            account
+        });
+    } catch (error) {
+        console.error('Error updating bank account:', error.message);
+        res.status(500).json({ error: 'Failed to update bank account', details: error.message });
+    }
+});
+
+// Delete (close) a bank account
+app.delete('/api/financial/banking/accounts/:accountId', authenticateToken, async (req, res) => {
+    try {
+        const { accountId } = req.params;
+        const account = await financialManager.deleteBankAccount(accountId);
+        res.json({
+            success: true,
+            message: 'Bank account closed successfully',
+            account
+        });
+    } catch (error) {
+        console.error('Error deleting bank account:', error.message);
+        res.status(500).json({ error: 'Failed to delete bank account', details: error.message });
+    }
+});
+
+// Sync bank account balance with Plaid
+app.post('/api/financial/banking/accounts/:accountId/sync', authenticateToken, async (req, res) => {
+    try {
+        const { accountId } = req.params;
+        const { accessToken } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const account = await financialManager.syncBankAccountBalance(accountId, accessToken);
+        res.json({
+            success: true,
+            account,
+            message: 'Account balance synced successfully'
+        });
+    } catch (error) {
+        console.error('Error syncing bank account:', error.message);
+        res.status(500).json({ error: 'Failed to sync bank account', details: error.message });
+    }
+});
+
+// Payroll Management Endpoints
+
+// Create a new payroll entry
+app.post('/api/financial/payroll', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.username;
+        const payrollData = req.body;
+
+        if (!payrollData.employeeId || !payrollData.employeeName || !payrollData.payPeriod) {
+            return res.status(400).json({ error: 'Employee ID, name, and pay period are required' });
+        }
+
+        const payroll = await financialManager.createPayroll(userId, payrollData);
+        res.status(201).json({
+            success: true,
+            payroll
+        });
+    } catch (error) {
+        console.error('Error creating payroll:', error.message);
+        res.status(500).json({ error: 'Failed to create payroll', details: error.message });
+    }
+});
+
+// Get all payroll entries
+app.get('/api/financial/payroll', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.username;
+        const { employeeId, status, startDate, endDate } = req.query;
+
+        const filters = {};
+        if (employeeId) filters.employeeId = employeeId;
+        if (status) filters.status = status;
+        if (startDate && endDate) {
+            filters.startDate = startDate;
+            filters.endDate = endDate;
+        }
+
+        const payrolls = await financialManager.getPayrolls(userId, filters);
+        res.json({
+            success: true,
+            payrolls,
+            count: payrolls.length
+        });
+    } catch (error) {
+        console.error('Error fetching payrolls:', error.message);
+        res.status(500).json({ error: 'Failed to fetch payrolls', details: error.message });
+    }
+});
+
+// Get a specific payroll entry
+app.get('/api/financial/payroll/:payrollId', authenticateToken, async (req, res) => {
+    try {
+        const { payrollId } = req.params;
+        const payroll = await financialManager.getPayrollById(payrollId);
+        res.json({
+            success: true,
+            payroll
+        });
+    } catch (error) {
+        console.error('Error fetching payroll:', error.message);
+        res.status(500).json({ error: 'Failed to fetch payroll', details: error.message });
+    }
+});
+
+// Update a payroll entry
+app.put('/api/financial/payroll/:payrollId', authenticateToken, async (req, res) => {
+    try {
+        const { payrollId } = req.params;
+        const updateData = req.body;
+
+        const payroll = await financialManager.updatePayroll(payrollId, updateData);
+        res.json({
+            success: true,
+            payroll
+        });
+    } catch (error) {
+        console.error('Error updating payroll:', error.message);
+        res.status(500).json({ error: 'Failed to update payroll', details: error.message });
+    }
+});
+
+// Process a payroll entry
+app.post('/api/financial/payroll/:payrollId/process', authenticateToken, async (req, res) => {
+    try {
+        const { payrollId } = req.params;
+        const payroll = await financialManager.processPayroll(payrollId);
+        res.json({
+            success: true,
+            payroll,
+            message: 'Payroll processed successfully'
+        });
+    } catch (error) {
+        console.error('Error processing payroll:', error.message);
+        res.status(500).json({ error: 'Failed to process payroll', details: error.message });
+    }
+});
+
+// Mark payroll as paid
+app.post('/api/financial/payroll/:payrollId/paid', authenticateToken, async (req, res) => {
+    try {
+        const { payrollId } = req.params;
+        const payroll = await financialManager.markPayrollAsPaid(payrollId);
+        res.json({
+            success: true,
+            payroll,
+            message: 'Payroll marked as paid successfully'
+        });
+    } catch (error) {
+        console.error('Error marking payroll as paid:', error.message);
+        res.status(500).json({ error: 'Failed to mark payroll as paid', details: error.message });
+    }
+});
+
+// Delete (cancel) a payroll entry
+app.delete('/api/financial/payroll/:payrollId', authenticateToken, async (req, res) => {
+    try {
+        const { payrollId } = req.params;
+        const payroll = await financialManager.deletePayroll(payrollId);
+        res.json({
+            success: true,
+            message: 'Payroll cancelled successfully',
+            payroll
+        });
+    } catch (error) {
+        console.error('Error deleting payroll:', error.message);
+        res.status(500).json({ error: 'Failed to delete payroll', details: error.message });
+    }
+});
+
+// Get payroll summary
+app.get('/api/financial/payroll/summary/report', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id || req.user.username;
+        const { startDate, endDate } = req.query;
+
+        const filters = {};
+        if (startDate && endDate) {
+            filters.startDate = startDate;
+            filters.endDate = endDate;
+        }
+
+        const summary = await financialManager.getPayrollSummary(userId, filters);
+        res.json({
+            success: true,
+            summary
+        });
+    } catch (error) {
+        console.error('Error fetching payroll summary:', error.message);
+        res.status(500).json({ error: 'Failed to fetch payroll summary', details: error.message });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

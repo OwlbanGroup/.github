@@ -7,6 +7,8 @@ Comprehensive API documentation for the AI Dashboard application.
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
 - [Financial Data](#financial-data)
+- [Bank Accounts Management](#bank-accounts-management)
+- [Payroll Management](#payroll-management)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
 - [Error Handling](#error-handling)
@@ -379,7 +381,7 @@ Authorization: Bearer <token>
 
 ### Banking Transactions
 ```http
-GET /api/financial/banking?access_token=plaid_token&start_date=2024-01-01&end_date=2024-01-31
+GET /api/financial/banking/transactions?accessToken=plaid_token&startDate=2024-01-01&endDate=2024-01-31
 Authorization: Bearer <token>
 ```
 
@@ -396,6 +398,292 @@ Authorization: Bearer <token>
       "date": "2024-01-15"
     }
   ]
+}
+```
+
+---
+
+## 🏦 Bank Accounts Management
+
+### Create Bank Account
+```http
+POST /api/financial/banking/accounts
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accountName": "Primary Checking",
+  "accountType": "checking",
+  "accountNumber": "1234567890",
+  "routingNumber": "021000021",
+  "institution": {
+    "name": "Chase Bank",
+    "id": "ins_123"
+  },
+  "balance": {
+    "current": 5000.00,
+    "available": 4500.00,
+    "currency": "USD"
+  },
+  "isPrimary": true
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "account": {
+    "accountId": "acc_1234567890",
+    "accountName": "Primary Checking",
+    "accountType": "checking",
+    "balance": {
+      "current": 5000.00,
+      "available": 4500.00,
+      "currency": "USD"
+    },
+    "status": "active",
+    "isPrimary": true
+  }
+}
+```
+
+### Get All Bank Accounts
+```http
+GET /api/financial/banking/accounts?status=active&accountType=checking
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "accounts": [
+    {
+      "accountId": "acc_1234567890",
+      "accountName": "Primary Checking",
+      "accountType": "checking",
+      "balance": {
+        "current": 5000.00,
+        "available": 4500.00
+      },
+      "status": "active"
+    }
+  ],
+  "count": 1
+}
+```
+
+### Get Bank Account by ID
+```http
+GET /api/financial/banking/accounts/:accountId
+Authorization: Bearer <token>
+```
+
+### Update Bank Account
+```http
+PUT /api/financial/banking/accounts/:accountId
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accountName": "Updated Account Name",
+  "balance": {
+    "current": 6000.00,
+    "available": 5500.00
+  }
+}
+```
+
+### Delete Bank Account
+```http
+DELETE /api/financial/banking/accounts/:accountId
+Authorization: Bearer <token>
+```
+
+### Sync Bank Account Balance
+```http
+POST /api/financial/banking/accounts/:accountId/sync
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "plaid_access_token"
+}
+```
+
+---
+
+## 💰 Payroll Management
+
+### Create Payroll Entry
+```http
+POST /api/financial/payroll
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "employeeId": "EMP001",
+  "employeeName": {
+    "firstName": "John",
+    "lastName": "Doe"
+  },
+  "department": "Engineering",
+  "position": "Senior Developer",
+  "payPeriod": {
+    "startDate": "2026-01-01",
+    "endDate": "2026-01-15",
+    "payDate": "2026-01-20",
+    "type": "bi-weekly"
+  },
+  "earnings": {
+    "regularHours": 80,
+    "hourlyRate": 50,
+    "regularPay": 4000.00,
+    "overtimePay": 375.00,
+    "bonus": 500.00
+  },
+  "deductions": {
+    "federalTax": 875.00,
+    "stateTax": 292.50,
+    "socialSecurity": 302.25,
+    "medicare": 70.69,
+    "healthInsurance": 150.00,
+    "retirement401k": 487.50
+  },
+  "paymentMethod": "direct_deposit",
+  "bankAccount": "account_id"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "payroll": {
+    "employeeId": "EMP001",
+    "employeeName": {
+      "firstName": "John",
+      "lastName": "Doe"
+    },
+    "earnings": {
+      "grossPay": 4875.00
+    },
+    "deductions": {
+      "totalDeductions": 2177.94
+    },
+    "netPay": 2697.06,
+    "status": "pending"
+  }
+}
+```
+
+### Get All Payroll Entries
+```http
+GET /api/financial/payroll?employeeId=EMP001&status=pending&startDate=2026-01-01&endDate=2026-12-31
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "payrolls": [
+    {
+      "employeeId": "EMP001",
+      "employeeName": {
+        "firstName": "John",
+        "lastName": "Doe"
+      },
+      "netPay": 2697.06,
+      "status": "pending",
+      "payPeriod": {
+        "payDate": "2026-01-20"
+      }
+    }
+  ],
+  "count": 1
+}
+```
+
+### Get Payroll Entry by ID
+```http
+GET /api/financial/payroll/:payrollId
+Authorization: Bearer <token>
+```
+
+### Update Payroll Entry
+```http
+PUT /api/financial/payroll/:payrollId
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "earnings": {
+    "bonus": 1000.00
+  }
+}
+```
+
+### Process Payroll
+```http
+POST /api/financial/payroll/:payrollId/process
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "payroll": {
+    "status": "processed",
+    "processedAt": "2026-02-07T12:00:00.000Z"
+  },
+  "message": "Payroll processed successfully"
+}
+```
+
+### Mark Payroll as Paid
+```http
+POST /api/financial/payroll/:payrollId/paid
+Authorization: Bearer <token>
+```
+
+### Delete Payroll Entry
+```http
+DELETE /api/financial/payroll/:payrollId
+Authorization: Bearer <token>
+```
+
+### Get Payroll Summary
+```http
+GET /api/financial/payroll/summary/report?startDate=2026-01-01&endDate=2026-03-31
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "summary": {
+    "totalPayrolls": 10,
+    "totalGrossPay": 48750.00,
+    "totalDeductions": 21779.40,
+    "totalNetPay": 26970.60,
+    "averageNetPay": 2697.06,
+    "byDepartment": {
+      "Engineering": {
+        "count": 5,
+        "totalNetPay": 13485.30
+      }
+    },
+    "byPaymentMethod": {
+      "direct_deposit": {
+        "count": 9,
+        "totalNetPay": 24273.54
+      }
+    }
+  }
 }
 ```
 

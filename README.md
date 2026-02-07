@@ -24,6 +24,12 @@ A comprehensive, enterprise-grade AI dashboard integrating multiple AI platforms
 - AI-powered analytics with TensorFlow.js
 - Docker & Kubernetes deployment ready
 
+### 💼 Financial Management
+- **Bank Accounts**: Complete CRUD operations for bank account management
+- **Payroll System**: Full payroll processing with earnings, deductions, and payment tracking
+- **Transaction Tracking**: Real-time banking transaction monitoring via Plaid integration
+- **Financial Reporting**: Comprehensive payroll summaries and analytics
+
 ### 🎨 Modern UI/UX
 - Dark mode toggle
 - Internationalization support
@@ -179,6 +185,31 @@ ai-dashboard/
 - `POST /api/ai/rag-query` - RAG-powered queries
 - `POST /api/ai/fine-tune` - Model fine-tuning
 
+### Financial Services (Protected)
+- `GET /api/financial/stock/:symbol` - Stock quotes
+- `GET /api/financial/metrics/:symbol` - Financial metrics
+- `GET /api/financial/banking/transactions` - Banking transactions
+- `POST /api/financial/banking/link-token` - Create Plaid link token
+- `POST /api/financial/banking/exchange-token` - Exchange Plaid public token
+
+### Bank Accounts Management (Protected) ✨ NEW
+- `POST /api/financial/banking/accounts` - Create bank account
+- `GET /api/financial/banking/accounts` - Get all bank accounts
+- `GET /api/financial/banking/accounts/:accountId` - Get specific account
+- `PUT /api/financial/banking/accounts/:accountId` - Update bank account
+- `DELETE /api/financial/banking/accounts/:accountId` - Close bank account
+- `POST /api/financial/banking/accounts/:accountId/sync` - Sync account balance
+
+### Payroll Management (Protected) ✨ NEW
+- `POST /api/financial/payroll` - Create payroll entry
+- `GET /api/financial/payroll` - Get all payroll entries
+- `GET /api/financial/payroll/:payrollId` - Get specific payroll
+- `PUT /api/financial/payroll/:payrollId` - Update payroll entry
+- `POST /api/financial/payroll/:payrollId/process` - Process payroll
+- `POST /api/financial/payroll/:payrollId/paid` - Mark payroll as paid
+- `DELETE /api/financial/payroll/:payrollId` - Cancel payroll
+- `GET /api/financial/payroll/summary/report` - Get payroll summary
+
 ### NVIDIA Cloud Services (Protected)
 - `GET /api/nvidia/models` - List available NVIDIA NGC models
 - `POST /api/nvidia/inference` - Run inference on NVIDIA cloud models
@@ -196,6 +227,8 @@ ai-dashboard/
 ### Infrastructure
 - `POST /api/docker/containers` - Docker container management
 - `POST /api/kubernetes/deploy` - Kubernetes deployments
+
+For detailed API documentation including request/response examples, see [API.md](API.md) and [PAYROLL-BANKACCOUNTS-API.md](PAYROLL-BANKACCOUNTS-API.md).
 
 ## 🐳 Docker Deployment
 

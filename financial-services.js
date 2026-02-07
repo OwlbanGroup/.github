@@ -5,7 +5,7 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews, BankAccount, Payroll } = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -469,6 +469,403 @@ class FinancialDataManager {
 
   getRateLimitStatus() {
     return rateLimiters;
+  }
+
+  // Bank Account Management
+  async createBankAccount(userId, accountData) {
+    try {
+      const bankAccount = new BankAccount({
+        userId,
+        accountId: accountData.accountId || `acc_${Date.now()}`,
+        accountName: accountData.accountName,
+        accountType: accountData.accountType,
+        accountNumber: accountData.accountNumber,
+        routingNumber: accountData.routingNumber,
+        institution: accountData.institution,
+        balance: accountData.balance || { current: 0, available: 0, currency: 'USD' },
+        status: accountData.status || 'active',
+        isPrimary: accountData.isPrimary || false,
+        plaidAccessToken: accountData.plaidAccessToken,
+        plaidItemId: accountData.plaidItemId,
+        metadata: accountData.metadata
+      });
+
+      await bankAccount.save();
+      return bankAccount;
+    } catch (error) {
+      console.error('Error creating bank account:', error.message);
+      throw error;
+    }
+  }
+
+  async getBankAccounts(userId, filters = {}) {
+    try {
+      const query = { userId };
+      
+      if (filters.status) {
+        query.status = filters.status;
+      }
+      
+      if (filters.accountType) {
+        query.accountType = filters.accountType;
+      }
+
+      const accounts = await BankAccount.find(query).sort({ isPrimary: -1, createdAt: -1 });
+      return accounts;
+    } catch (error) {
+      console.error('Error fetching bank accounts:', error.message);
+      throw error;
+    }
+  }
+
+  async getBankAccountById(accountId) {
+    try {
+      const account = await BankAccount.findOne({ accountId });
+      if (!account) {
+        throw new Error('Bank account not found');
+      }
+      return account;
+    } catch (error) {
+      console.error('Error fetching bank account:', error.message);
+      throw error;
+    }
+  }
+
+  async updateBankAccount(accountId, updateData) {
+    try {
+      const account = await BankAccount.findOneAndUpdate(
+        { accountId },
+        { ...updateData, updatedAt: new Date() },
+        { new: true }
+      );
+
+      if (!account) {
+        throw new Error('Bank account not found');
+      }
+
+      return account;
+    } catch (error) {
+      console.error('Error updating bank account:', error.message);
+      throw error;
+    }
+  }
+
+  async deleteBankAccount(accountId) {
+    try {
+      const account = await BankAccount.findOneAndUpdate(
+        { accountId },
+        { status: 'closed', updatedAt: new Date() },
+        { new: true }
+      );
+
+      if (!account) {
+        throw new Error('Bank account not found');
+      }
+
+      return account;
+    } catch (error) {
+      console.error('Error deleting bank account:', error.message);
+      throw error;
+    }
+  }
+
+  async syncBankAccountBalance(accountId, accessToken) {
+    try {
+      const accountsData = await this.plaid.getAccounts(accessToken);
+      
+      const plaidAccount = accountsData.accounts.find(acc => acc.account_id === accountId);
+      if (!plaidAccount) {
+        throw new Error('Account not found in Plaid');
+      }
+
+      const updatedAccount = await BankAccount.findOneAndUpdate(
+        { accountId },
+        {
+          'balance.current': plaidAccount.balances.current,
+          'balance.available': plaidAccount.balances.available,
+          'balance.limit': plaidAccount.balances.limit,
+          lastSynced: new Date(),
+          updatedAt: new Date()
+        },
+        { new: true }
+      );
+
+      return updatedAccount;
+    } catch (error) {
+      console.error('Error syncing bank account balance:', error.message);
+      throw error;
+    }
+  }
+
+  // Payroll Management
+  async createPayroll(userId, payrollData) {
+    try {
+      // Calculate gross pay
+      const grossPay = (payrollData.earnings.regularPay || 0) +
+                      (payrollData.earnings.overtimePay || 0) +
+                      (payrollData.earnings.bonus || 0) +
+                      (payrollData.earnings.commission || 0) +
+                      (payrollData.earnings.other || 0);
+
+      // Calculate total deductions
+      const totalDeductions = (payrollData.deductions.federalTax || 0) +
+                             (payrollData.deductions.stateTax || 0) +
+                             (payrollData.deductions.socialSecurity || 0) +
+                             (payrollData.deductions.medicare || 0) +
+                             (payrollData.deductions.healthInsurance || 0) +
+                             (payrollData.deductions.retirement401k || 0) +
+                             (payrollData.deductions.other || 0);
+
+      // Calculate net pay
+      const netPay = grossPay - totalDeductions;
+
+      const payroll = new Payroll({
+        userId,
+        employeeId: payrollData.employeeId,
+        employeeName: payrollData.employeeName,
+        department: payrollData.department,
+        position: payrollData.position,
+        payPeriod: payrollData.payPeriod,
+        earnings: {
+          ...payrollData.earnings,
+          grossPay
+        },
+        deductions: {
+          ...payrollData.deductions,
+          totalDeductions
+        },
+        netPay,
+        paymentMethod: payrollData.paymentMethod || 'direct_deposit',
+        bankAccount: payrollData.bankAccount,
+        status: payrollData.status || 'pending',
+        currency: payrollData.currency || 'USD',
+        notes: payrollData.notes,
+        metadata: payrollData.metadata
+      });
+
+      await payroll.save();
+      return payroll;
+    } catch (error) {
+      console.error('Error creating payroll:', error.message);
+      throw error;
+    }
+  }
+
+  async getPayrolls(userId, filters = {}) {
+    try {
+      const query = { userId };
+
+      if (filters.employeeId) {
+        query.employeeId = filters.employeeId;
+      }
+
+      if (filters.status) {
+        query.status = filters.status;
+      }
+
+      if (filters.startDate && filters.endDate) {
+        query['payPeriod.payDate'] = {
+          $gte: new Date(filters.startDate),
+          $lte: new Date(filters.endDate)
+        };
+      }
+
+      const payrolls = await Payroll.find(query)
+        .populate('bankAccount')
+        .sort({ 'payPeriod.payDate': -1 });
+
+      return payrolls;
+    } catch (error) {
+      console.error('Error fetching payrolls:', error.message);
+      throw error;
+    }
+  }
+
+  async getPayrollById(payrollId) {
+    try {
+      const payroll = await Payroll.findById(payrollId).populate('bankAccount');
+      if (!payroll) {
+        throw new Error('Payroll not found');
+      }
+      return payroll;
+    } catch (error) {
+      console.error('Error fetching payroll:', error.message);
+      throw error;
+    }
+  }
+
+  async updatePayroll(payrollId, updateData) {
+    try {
+      // Recalculate if earnings or deductions are updated
+      if (updateData.earnings || updateData.deductions) {
+        const payroll = await Payroll.findById(payrollId);
+        
+        const earnings = { ...payroll.earnings, ...updateData.earnings };
+        const deductions = { ...payroll.deductions, ...updateData.deductions };
+
+        const grossPay = (earnings.regularPay || 0) +
+                        (earnings.overtimePay || 0) +
+                        (earnings.bonus || 0) +
+                        (earnings.commission || 0) +
+                        (earnings.other || 0);
+
+        const totalDeductions = (deductions.federalTax || 0) +
+                               (deductions.stateTax || 0) +
+                               (deductions.socialSecurity || 0) +
+                               (deductions.medicare || 0) +
+                               (deductions.healthInsurance || 0) +
+                               (deductions.retirement401k || 0) +
+                               (deductions.other || 0);
+
+        updateData.earnings = { ...earnings, grossPay };
+        updateData.deductions = { ...deductions, totalDeductions };
+        updateData.netPay = grossPay - totalDeductions;
+      }
+
+      const payroll = await Payroll.findByIdAndUpdate(
+        payrollId,
+        { ...updateData, updatedAt: new Date() },
+        { new: true }
+      ).populate('bankAccount');
+
+      if (!payroll) {
+        throw new Error('Payroll not found');
+      }
+
+      return payroll;
+    } catch (error) {
+      console.error('Error updating payroll:', error.message);
+      throw error;
+    }
+  }
+
+  async processPayroll(payrollId) {
+    try {
+      const payroll = await Payroll.findByIdAndUpdate(
+        payrollId,
+        {
+          status: 'processed',
+          processedAt: new Date(),
+          updatedAt: new Date()
+        },
+        { new: true }
+      ).populate('bankAccount');
+
+      if (!payroll) {
+        throw new Error('Payroll not found');
+      }
+
+      return payroll;
+    } catch (error) {
+      console.error('Error processing payroll:', error.message);
+      throw error;
+    }
+  }
+
+  async markPayrollAsPaid(payrollId) {
+    try {
+      const payroll = await Payroll.findByIdAndUpdate(
+        payrollId,
+        {
+          status: 'paid',
+          paidAt: new Date(),
+          updatedAt: new Date()
+        },
+        { new: true }
+      ).populate('bankAccount');
+
+      if (!payroll) {
+        throw new Error('Payroll not found');
+      }
+
+      return payroll;
+    } catch (error) {
+      console.error('Error marking payroll as paid:', error.message);
+      throw error;
+    }
+  }
+
+  async deletePayroll(payrollId) {
+    try {
+      const payroll = await Payroll.findByIdAndUpdate(
+        payrollId,
+        {
+          status: 'cancelled',
+          updatedAt: new Date()
+        },
+        { new: true }
+      );
+
+      if (!payroll) {
+        throw new Error('Payroll not found');
+      }
+
+      return payroll;
+    } catch (error) {
+      console.error('Error deleting payroll:', error.message);
+      throw error;
+    }
+  }
+
+  async getPayrollSummary(userId, filters = {}) {
+    try {
+      const query = { userId, status: { $in: ['processed', 'paid'] } };
+
+      if (filters.startDate && filters.endDate) {
+        query['payPeriod.payDate'] = {
+          $gte: new Date(filters.startDate),
+          $lte: new Date(filters.endDate)
+        };
+      }
+
+      const payrolls = await Payroll.find(query);
+
+      const summary = {
+        totalPayrolls: payrolls.length,
+        totalGrossPay: payrolls.reduce((sum, p) => sum + p.earnings.grossPay, 0),
+        totalDeductions: payrolls.reduce((sum, p) => sum + p.deductions.totalDeductions, 0),
+        totalNetPay: payrolls.reduce((sum, p) => sum + p.netPay, 0),
+        byDepartment: {},
+        byPaymentMethod: {},
+        averageNetPay: 0
+      };
+
+      // Calculate averages
+      if (payrolls.length > 0) {
+        summary.averageNetPay = summary.totalNetPay / payrolls.length;
+      }
+
+      // Group by department
+      payrolls.forEach(payroll => {
+        const dept = payroll.department || 'Unknown';
+        if (!summary.byDepartment[dept]) {
+          summary.byDepartment[dept] = {
+            count: 0,
+            totalNetPay: 0
+          };
+        }
+        summary.byDepartment[dept].count++;
+        summary.byDepartment[dept].totalNetPay += payroll.netPay;
+      });
+
+      // Group by payment method
+      payrolls.forEach(payroll => {
+        const method = payroll.paymentMethod;
+        if (!summary.byPaymentMethod[method]) {
+          summary.byPaymentMethod[method] = {
+            count: 0,
+            totalNetPay: 0
+          };
+        }
+        summary.byPaymentMethod[method].count++;
+        summary.byPaymentMethod[method].totalNetPay += payroll.netPay;
+      });
+
+      return summary;
+    } catch (error) {
+      console.error('Error getting payroll summary:', error.message);
+      throw error;
+    }
   }
 }
 

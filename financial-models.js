@@ -340,6 +340,223 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Bank Account Schema
+const bankAccountSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  accountId: {
+    type: String,
+    required: true,
+    unique: true
+  },
+  accountName: {
+    type: String,
+    required: true
+  },
+  accountType: {
+    type: String,
+    enum: ['checking', 'savings', 'credit', 'investment', 'loan', 'other'],
+    required: true
+  },
+  accountNumber: {
+    type: String,
+    required: true
+  },
+  routingNumber: String,
+  institution: {
+    name: String,
+    id: String,
+    logo: String
+  },
+  balance: {
+    current: {
+      type: Number,
+      default: 0
+    },
+    available: {
+      type: Number,
+      default: 0
+    },
+    limit: Number,
+    currency: {
+      type: String,
+      default: 'USD'
+    }
+  },
+  status: {
+    type: String,
+    enum: ['active', 'inactive', 'closed', 'frozen'],
+    default: 'active'
+  },
+  isPrimary: {
+    type: Boolean,
+    default: false
+  },
+  plaidAccessToken: String,
+  plaidItemId: String,
+  lastSynced: Date,
+  metadata: mongoose.Schema.Types.Mixed,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Payroll Schema
+const payrollSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  employeeId: {
+    type: String,
+    required: true
+  },
+  employeeName: {
+    firstName: {
+      type: String,
+      required: true
+    },
+    lastName: {
+      type: String,
+      required: true
+    },
+    middleName: String
+  },
+  department: String,
+  position: String,
+  payPeriod: {
+    startDate: {
+      type: Date,
+      required: true
+    },
+    endDate: {
+      type: Date,
+      required: true
+    },
+    payDate: {
+      type: Date,
+      required: true
+    },
+    type: {
+      type: String,
+      enum: ['weekly', 'bi-weekly', 'semi-monthly', 'monthly'],
+      default: 'bi-weekly'
+    }
+  },
+  earnings: {
+    regularHours: {
+      type: Number,
+      default: 0
+    },
+    overtimeHours: {
+      type: Number,
+      default: 0
+    },
+    hourlyRate: Number,
+    regularPay: {
+      type: Number,
+      default: 0
+    },
+    overtimePay: {
+      type: Number,
+      default: 0
+    },
+    bonus: {
+      type: Number,
+      default: 0
+    },
+    commission: {
+      type: Number,
+      default: 0
+    },
+    other: {
+      type: Number,
+      default: 0
+    },
+    grossPay: {
+      type: Number,
+      required: true
+    }
+  },
+  deductions: {
+    federalTax: {
+      type: Number,
+      default: 0
+    },
+    stateTax: {
+      type: Number,
+      default: 0
+    },
+    socialSecurity: {
+      type: Number,
+      default: 0
+    },
+    medicare: {
+      type: Number,
+      default: 0
+    },
+    healthInsurance: {
+      type: Number,
+      default: 0
+    },
+    retirement401k: {
+      type: Number,
+      default: 0
+    },
+    other: {
+      type: Number,
+      default: 0
+    },
+    totalDeductions: {
+      type: Number,
+      required: true
+    }
+  },
+  netPay: {
+    type: Number,
+    required: true
+  },
+  paymentMethod: {
+    type: String,
+    enum: ['direct_deposit', 'check', 'cash', 'wire_transfer'],
+    default: 'direct_deposit'
+  },
+  bankAccount: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'BankAccount'
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'processed', 'paid', 'cancelled', 'failed'],
+    default: 'pending'
+  },
+  currency: {
+    type: String,
+    default: 'USD'
+  },
+  notes: String,
+  metadata: mongoose.Schema.Types.Mixed,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  },
+  processedAt: Date,
+  paidAt: Date
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +582,15 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+bankAccountSchema.index({ userId: 1, status: 1 });
+bankAccountSchema.index({ accountId: 1 });
+bankAccountSchema.index({ isPrimary: 1 });
+
+payrollSchema.index({ userId: 1, 'payPeriod.payDate': -1 });
+payrollSchema.index({ employeeId: 1, 'payPeriod.payDate': -1 });
+payrollSchema.index({ status: 1 });
+payrollSchema.index({ 'payPeriod.payDate': -1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +599,8 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const BankAccount = mongoose.model('BankAccount', bankAccountSchema);
+const Payroll = mongoose.model('Payroll', payrollSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +609,7 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  BankAccount,
+  Payroll
 };
