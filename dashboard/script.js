@@ -613,9 +613,196 @@ async function handleNvidiaDeploy(event) {
     }
 }
 
+// ==========================================
+// Owlban Group Companies Section
+// ==========================================
+
+// Sector color mapping
+const sectorColors = {
+    'AI/Technology': { bg: '#e3f2fd', border: '#1976d2', text: '#0d47a1' },
+    'Fintech': { bg: '#e8f5e9', border: '#388e3c', text: '#1b5e20' },
+    'Blockchain/Crypto': { bg: '#fff3e0', border: '#f57c00', text: '#e65100' },
+    'Legal/Finance': { bg: '#fce4ec', border: '#c62828', text: '#b71c1c' },
+    'Social/Community': { bg: '#f3e5f5', border: '#7b1fa2', text: '#4a148c' },
+    'AI/Logistics': { bg: '#e0f7fa', border: '#00838f', text: '#006064' },
+    'Spiritual/Technology': { bg: '#ede7f6', border: '#5e35b1', text: '#311b92' },
+    'Life Coaching': { bg: '#fff8e1', border: '#ffa000', text: '#ff6f00' },
+    'AI/Legal': { bg: '#e8eaf6', border: '#3949ab', text: '#1a237e' }
+};
+
+const statusIcons = {
+    'active': '●',
+    'development': '◐',
+    'planned': '○',
+    'archived': '◌'
+};
+
+const statusLabels = {
+    'active': 'Active',
+    'development': 'In Development',
+    'planned': 'Planned',
+    'archived': 'Archived'
+};
+
+const typeLabels = {
+    'parent': 'Parent Company',
+    'subsidiary': 'Subsidiary',
+    'partnership': 'Partnership',
+    'venture': 'Venture',
+    'project': 'Project'
+};
+
+// Fetch and render companies
+async function loadCompanies(params = {}) {
+    const grid = document.getElementById('companiesGrid');
+    if (!grid) return;
+
+    grid.innerHTML = '<p>Loading companies...</p>';
+
+    try {
+        const queryParams = new URLSearchParams();
+        if (params.sector) queryParams.set('sector', params.sector);
+        if (params.status) queryParams.set('status', params.status);
+        if (params.search) queryParams.set('search', params.search);
+
+        const url = '/api/companies' + (queryParams.toString() ? '?' + queryParams.toString() : '');
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!data.companies || data.companies.length === 0) {
+            grid.innerHTML = '<p>No companies found.</p>';
+            return;
+        }
+
+        renderCompaniesStats(data.summary);
+        renderCompaniesGrid(data.companies);
+        populateSectorFilter(data.summary.sectors);
+    } catch (error) {
+        console.error('Error loading companies:', error);
+        grid.innerHTML = '<p>Error loading companies. Please try again.</p>';
+    }
+}
+
+function renderCompaniesStats(summary) {
+    const statsDiv = document.getElementById('companiesStats');
+    if (!statsDiv || !summary) return;
+
+    const byStatus = summary.byStatus || {};
+    const byType = summary.byType || {};
+
+    statsDiv.innerHTML = `
+        <div class="stats-row">
+            <div class="stat-item">
+                <span class="stat-number">${summary.total}</span>
+                <span class="stat-label">Total Companies</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-number">${byStatus.active || 0}</span>
+                <span class="stat-label">Active</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-number">${byStatus.development || 0}</span>
+                <span class="stat-label">In Development</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-number">${(summary.sectors || []).length}</span>
+                <span class="stat-label">Sectors</span>
+            </div>
+        </div>
+    `;
+}
+
+function renderCompaniesGrid(companies) {
+    const grid = document.getElementById('companiesGrid');
+    if (!grid) return;
+
+    grid.innerHTML = companies.map(company => {
+        const colors = sectorColors[company.sector] || { bg: '#f5f5f5', border: '#9e9e9e', text: '#616161' };
+        const statusIcon = statusIcons[company.status] || '○';
+        const statusLabel = statusLabels[company.status] || company.status;
+        const typeLabel = typeLabels[company.type] || company.type;
+
+        const techTags = (company.technologies || []).slice(0, 4).map(tech =>
+            `<span class="tech-tag">${tech}</span>`
+        ).join('');
+
+        const githubLink = company.github
+            ? `<a href="${company.github}" target="_blank" rel="noopener noreferrer" class="company-link">GitHub</a>`
+            : '';
+        const websiteLink = company.website
+            ? `<a href="${company.website}" target="_blank" rel="noopener noreferrer" class="company-link">Website</a>`
+            : '';
+
+        return `
+            <div class="company-card" style="border-left: 4px solid ${colors.border};">
+                <div class="company-header">
+                    <h3 class="company-name">${company.name}</h3>
+                    <span class="company-status status-${company.status}" title="${statusLabel}">${statusIcon} ${statusLabel}</span>
+                </div>
+                <span class="company-sector" style="background-color: ${colors.bg}; color: ${colors.text}; border: 1px solid ${colors.border};">${company.sector}</span>
+                <span class="company-type">${typeLabel}</span>
+                <p class="company-description">${company.description}</p>
+                <div class="company-technologies">${techTags}</div>
+                <div class="company-links">
+                    ${githubLink}
+                    ${websiteLink}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function populateSectorFilter(sectors) {
+    const select = document.getElementById('sectorFilter');
+    if (!select || !sectors) return;
+
+    const currentValue = select.value;
+    select.innerHTML = '<option value="">All Sectors</option>';
+    sectors.forEach(sector => {
+        const option = document.createElement('option');
+        option.value = sector;
+        option.textContent = sector;
+        if (sector === currentValue) option.selected = true;
+        select.appendChild(option);
+    });
+}
+
+function initCompaniesSection() {
+    loadCompanies();
+
+    const searchInput = document.getElementById('companySearch');
+    if (searchInput) {
+        let searchTimeout;
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                applyCompanyFilters();
+            }, 300);
+        });
+    }
+
+    const sectorFilter = document.getElementById('sectorFilter');
+    if (sectorFilter) {
+        sectorFilter.addEventListener('change', applyCompanyFilters);
+    }
+
+    const statusFilter = document.getElementById('statusFilter');
+    if (statusFilter) {
+        statusFilter.addEventListener('change', applyCompanyFilters);
+    }
+}
+
+function applyCompanyFilters() {
+    const search = (document.getElementById('companySearch') || {}).value || '';
+    const sector = (document.getElementById('sectorFilter') || {}).value || '';
+    const status = (document.getElementById('statusFilter') || {}).value || '';
+    loadCompanies({ search, sector, status });
+}
+
 // Initialize NVIDIA Cloud features
 document.addEventListener('DOMContentLoaded', () => {
-    // ... existing code ...
+    // Initialize Owlban Group Companies section
+    initCompaniesSection();
 
     // NVIDIA Cloud handlers
     const loadModelsBtn = document.getElementById('loadNvidiaModels');

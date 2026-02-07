@@ -79,6 +79,29 @@
             </ul>
             <p><strong>Open Source @ JPMorgan Chase 2023</strong></p>
         </section>
+        <section id="companies">
+            <h2>Owlban Group Companies</h2>
+            <div class="companies-controls">
+                <div class="companies-search">
+                    <input type="text" id="companySearch" placeholder="Search companies..." />
+                </div>
+                <div class="companies-filters">
+                    <select id="sectorFilter">
+                        <option value="">All Sectors</option>
+                    </select>
+                    <select id="statusFilter">
+                        <option value="">All Statuses</option>
+                        <option value="active">Active</option>
+                        <option value="development">In Development</option>
+                        <option value="planned">Planned</option>
+                    </select>
+                </div>
+            </div>
+            <div class="companies-stats" id="companiesStats"></div>
+            <div class="companies-grid" id="companiesGrid">
+                <p>Loading companies...</p>
+            </div>
+        </section>
         <section id="gpu">
             <h2>NVIDIA AI Control Panel</h2>
             <div class="gpu-metrics">

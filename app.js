@@ -28,6 +28,9 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Import companies routes
+const companiesRouter = require('./routes/companies');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -198,6 +201,9 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Serve static files from the dashboard directory
 app.use(express.static('dashboard'));
+
+// Mount companies API routes (public — no auth required for read access)
+app.use('/api/companies', companiesRouter);
 
 // Public endpoints for testing (no authentication required)
 app.get('/health', (req, res) => {
@@ -900,7 +906,21 @@ const knowledgeBase = [
     "JPMorgan Chase is a leading global financial services firm.",
     "NVIDIA provides advanced GPU technology for AI and computing.",
     "AI is transforming industries through machine learning and deep learning.",
-    "The dashboard integrates multiple AI platforms for comprehensive analysis."
+    "The dashboard integrates multiple AI platforms for comprehensive analysis.",
+    "Owlban Group is the parent holding company headquartered in Huntersville, NC, providing life coaching, personal development, and fintech solutions.",
+    "Owlban Group NVIDIA is a strategic AI partnership division focusing on GPU-accelerated AI computing and deep learning model deployment.",
+    "GOD is a spiritual technology platform providing direct digital connection and communication experiences.",
+    "GOD Token Coin is a cryptocurrency and blockchain token project combining blockchain technology with spiritual community values.",
+    "Tartarian AI is an advanced artificial intelligence technology company specializing in cutting-edge AI models and research platforms.",
+    "AI Post-Quantum AI StockMarket is a post-quantum AI-powered stock market analysis and trading platform leveraging quantum-resistant algorithms.",
+    "SpotLawful AI is an AI-powered legal technology platform providing intelligent legal analysis, document review, and compliance monitoring.",
+    "Capetain Cetriva is a technology venture focused on innovative digital solutions for enterprise and consumer markets.",
+    "OwlbanGroup CoetusApp is a community-focused social application platform connecting people through shared interests and collaborative experiences.",
+    "Nova Blocks is a community blockchain application platform providing decentralized community tools and blockchain-based governance.",
+    "Equity Shield Advocates is a legal and financial advocacy platform focused on equity protection, civil rights, and financial justice.",
+    "AI PostOffice reimagines postal and delivery services through artificial intelligence, automated routing, and smart logistics management.",
+    "Fuzzy Fortnight is a financial services fintech application combining the best products from multiple financial services providers.",
+    "Super Meme is a financial services fintech application focusing on innovative financial product aggregation and distribution."
 ];
 
 app.post('/api/ai/rag-query', authenticateToken, express.json(), async (req, res) => {
