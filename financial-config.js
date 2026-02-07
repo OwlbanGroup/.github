@@ -40,7 +40,7 @@ const financialConfig = {
     }
   },
 
-  // Plaid API Configuration (for banking data)
+  // Plaid API Configuration (for banking data and transfers)
   plaid: {
     clientId: process.env.PLAID_CLIENT_ID,
     secret: process.env.PLAID_SECRET,
@@ -53,6 +53,39 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    // Transfer API specific configuration
+    transfer: {
+      defaultNetwork: 'ach', // ach, same-day-ach, rtp, wire
+      defaultAchClass: 'ppd', // ccd, ppd, web, tel
+      defaultCurrency: 'USD',
+      maxTransferAmount: 1000000, // $1M default max
+      minTransferAmount: 1, // $1 minimum
+      enableGuarantee: true,
+      enableRtp: false, // Real-time payments (requires approval)
+      sweepSchedule: {
+        enabled: true,
+        frequency: 'daily', // daily, weekly, monthly
+        time: '02:00' // UTC time for automatic sweeps
+      },
+      webhooks: {
+        enabled: true,
+        url: process.env.PLAID_WEBHOOK_URL || 'https://your-domain.com/api/transfer/webhooks',
+        events: [
+          'TRANSFER_EVENTS_UPDATE',
+          'RECURRING_CANCELLED',
+          'RECURRING_NEW_TRANSFER'
+        ]
+      },
+      ledger: {
+        enabled: false, // Enable for platform use cases
+        autoDistribute: false,
+        minimumBalance: 0
+      },
+      sandbox: {
+        enableTestClock: true,
+        autoSimulateEvents: false
+      }
     }
   },
 
@@ -105,7 +138,8 @@ const financialConfig = {
 const providerStatus = {
   alphaVantage: { available: false, lastChecked: null, errorCount: 0 },
   yahooFinance: { available: false, lastChecked: null, errorCount: 0 },
-  plaid: { available: false, lastChecked: null, errorCount: 0 }
+  plaid: { available: false, lastChecked: null, errorCount: 0 },
+  plaidTransfer: { available: false, lastChecked: null, errorCount: 0, activeTransfers: 0 }
 };
 
 // Rate Limiting Configuration
@@ -121,6 +155,11 @@ const rateLimiters = {
     limit: financialConfig.yahooFinance.rateLimit.requestsPerMinute
   },
   plaid: {
+    requests: [],
+    lastReset: Date.now(),
+    limit: financialConfig.plaid.rateLimit.requestsPerMinute
+  },
+  plaidTransfer: {
     requests: [],
     lastReset: Date.now(),
     limit: financialConfig.plaid.rateLimit.requestsPerMinute

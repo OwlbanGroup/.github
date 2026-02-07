@@ -7,6 +7,7 @@ Comprehensive API documentation for the AI Dashboard application.
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
 - [Financial Data](#financial-data)
+- [Transfer API](#transfer-api)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
 - [Error Handling](#error-handling)
@@ -421,6 +422,677 @@ Authorization: Bearer <token>
       }
     ]
   }
+}
+```
+
+## 💸 Transfer API
+
+The Transfer API enables ACH, same-day ACH, RTP, and wire transfers using Plaid.
+
+### Transfer Authorization
+
+#### Create Transfer Authorization
+```http
+POST /api/transfer/authorization/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-token-xxx",
+  "accountId": "account-id-xxx",
+  "type": "debit",
+  "network": "ach",
+  "amount": 100.00,
+  "achClass": "ppd",
+  "user": {
+    "legalName": "John Doe",
+    "emailAddress": "john@example.com",
+    "phoneNumber": "+15551234567"
+  },
+  "isoCurrencyCode": "USD",
+  "metadata": {
+    "order_id": "12345"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "authorization": {
+    "authorizationId": "auth-xxx",
+    "decision": "approved",
+    "decisionRationale": {
+      "code": "APPROVED",
+      "description": "Transfer approved"
+    },
+    "proposedTransfer": {
+      "achClass": "ppd",
+      "accountId": "account-id-xxx",
+      "type": "debit",
+      "amount": "100.00",
+      "network": "ach"
+    },
+    "created": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### Cancel Transfer Authorization
+```http
+POST /api/transfer/authorization/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "authorizationId": "auth-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "authorizationId": "auth-xxx"
+}
+```
+
+### Transfer Operations
+
+#### Create Transfer
+```http
+POST /api/transfer/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-token-xxx",
+  "accountId": "account-id-xxx",
+  "authorizationId": "auth-xxx",
+  "type": "debit",
+  "network": "ach",
+  "amount": 100.00,
+  "description": "Payment for services",
+  "achClass": "ppd",
+  "user": {
+    "legalName": "John Doe",
+    "emailAddress": "john@example.com"
+  },
+  "metadata": {
+    "invoice_id": "INV-12345"
+  },
+  "requireGuarantee": true
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfer": {
+    "transferId": "transfer-xxx",
+    "status": "pending",
+    "created": "2024-01-15T10:30:00Z",
+    "expectedSettlementDate": "2024-01-17",
+    "guaranteeDecision": "guaranteed"
+  }
+}
+```
+
+#### Cancel Transfer
+```http
+POST /api/transfer/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "transferId": "transfer-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transferId": "transfer-xxx"
+}
+```
+
+#### Get Transfer
+```http
+POST /api/transfer/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "transferId": "transfer-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfer": {
+    "transferId": "transfer-xxx",
+    "accountId": "account-id-xxx",
+    "type": "debit",
+    "network": "ach",
+    "amount": "100.00",
+    "description": "Payment for services",
+    "status": "posted",
+    "sweepStatus": "unswept",
+    "created": "2024-01-15T10:30:00Z",
+    "expectedSettlementDate": "2024-01-17",
+    "metadata": {
+      "invoice_id": "INV-12345"
+    }
+  }
+}
+```
+
+#### List Transfers
+```http
+POST /api/transfer/list
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "startDate": "2024-01-01",
+  "endDate": "2024-01-31",
+  "count": 25,
+  "offset": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "transfers": [
+    {
+      "transferId": "transfer-xxx",
+      "accountId": "account-id-xxx",
+      "type": "debit",
+      "network": "ach",
+      "amount": "100.00",
+      "description": "Payment for services",
+      "status": "posted",
+      "created": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+### Transfer Events
+
+#### List Transfer Events
+```http
+POST /api/transfer/event/list
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "startDate": "2024-01-01",
+  "endDate": "2024-01-31",
+  "transferId": "transfer-xxx",
+  "eventTypes": ["pending", "posted", "settled"],
+  "count": 25,
+  "offset": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "events": [
+    {
+      "eventId": "event-xxx",
+      "eventType": "posted",
+      "transferId": "transfer-xxx",
+      "transferAmount": "100.00",
+      "timestamp": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+#### Sync Transfer Events
+```http
+POST /api/transfer/event/sync
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "afterId": "event-xxx",
+  "count": 25
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "events": [
+    {
+      "eventId": "event-yyy",
+      "eventType": "settled",
+      "transferId": "transfer-xxx",
+      "transferAmount": "100.00",
+      "timestamp": "2024-01-17T10:30:00Z"
+    }
+  ],
+  "hasMore": false
+}
+```
+
+### Recurring Transfers
+
+#### Create Recurring Transfer
+```http
+POST /api/transfer/recurring/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-token-xxx",
+  "accountId": "account-id-xxx",
+  "type": "debit",
+  "network": "ach",
+  "amount": 100.00,
+  "description": "Monthly subscription",
+  "achClass": "ppd",
+  "schedule": {
+    "intervalUnit": "month",
+    "intervalCount": 1,
+    "intervalExecutionDay": 1,
+    "startDate": "2024-02-01",
+    "endDate": "2024-12-31"
+  },
+  "user": {
+    "legalName": "John Doe",
+    "emailAddress": "john@example.com"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "recurringTransfer": {
+    "recurringTransferId": "recurring-xxx",
+    "status": "active",
+    "schedule": {
+      "intervalUnit": "month",
+      "intervalCount": 1,
+      "intervalExecutionDay": 1,
+      "startDate": "2024-02-01",
+      "endDate": "2024-12-31"
+    },
+    "nextOriginationDate": "2024-02-01",
+    "created": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### Cancel Recurring Transfer
+```http
+POST /api/transfer/recurring/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "recurringTransferId": "recurring-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "recurringTransferId": "recurring-xxx"
+}
+```
+
+#### Get Recurring Transfer
+```http
+POST /api/transfer/recurring/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "recurringTransferId": "recurring-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "recurringTransfer": {
+    "recurringTransferId": "recurring-xxx",
+    "accountId": "account-id-xxx",
+    "type": "debit",
+    "network": "ach",
+    "amount": "100.00",
+    "description": "Monthly subscription",
+    "status": "active",
+    "schedule": {
+      "intervalUnit": "month",
+      "intervalCount": 1,
+      "intervalExecutionDay": 1,
+      "startDate": "2024-02-01"
+    },
+    "nextOriginationDate": "2024-03-01",
+    "created": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### List Recurring Transfers
+```http
+POST /api/transfer/recurring/list
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "startDate": "2024-01-01",
+  "endDate": "2024-12-31",
+  "count": 25,
+  "offset": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "recurringTransfers": [
+    {
+      "recurringTransferId": "recurring-xxx",
+      "accountId": "account-id-xxx",
+      "type": "debit",
+      "amount": "100.00",
+      "status": "active",
+      "nextOriginationDate": "2024-02-01"
+    }
+  ],
+  "total": 1
+}
+```
+
+### Refunds
+
+#### Create Refund
+```http
+POST /api/transfer/refund/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "transferId": "transfer-xxx",
+  "amount": 50.00,
+  "idempotencyKey": "unique-key-123"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "refund": {
+    "refundId": "refund-xxx",
+    "status": "pending",
+    "created": "2024-01-15T10:30:00Z",
+    "expectedSettlementDate": "2024-01-17"
+  }
+}
+```
+
+#### Cancel Refund
+```http
+POST /api/transfer/refund/cancel
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "refundId": "refund-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "refundId": "refund-xxx"
+}
+```
+
+#### Get Refund
+```http
+POST /api/transfer/refund/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "refundId": "refund-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "refund": {
+    "refundId": "refund-xxx",
+    "transferId": "transfer-xxx",
+    "amount": "50.00",
+    "status": "posted",
+    "created": "2024-01-15T10:30:00Z",
+    "expectedSettlementDate": "2024-01-17"
+  }
+}
+```
+
+### Sweeps
+
+#### Get Sweep
+```http
+POST /api/transfer/sweep/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "sweepId": "sweep-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "sweep": {
+    "sweepId": "sweep-xxx",
+    "fundingAccountId": "funding-xxx",
+    "amount": "1000.00",
+    "status": "settled",
+    "created": "2024-01-15T10:30:00Z",
+    "settledDate": "2024-01-17"
+  }
+}
+```
+
+#### List Sweeps
+```http
+POST /api/transfer/sweep/list
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "startDate": "2024-01-01",
+  "endDate": "2024-01-31",
+  "fundingAccountId": "funding-xxx",
+  "count": 25,
+  "offset": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "sweeps": [
+    {
+      "sweepId": "sweep-xxx",
+      "fundingAccountId": "funding-xxx",
+      "amount": "1000.00",
+      "status": "settled",
+      "created": "2024-01-15T10:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+### Account Linking
+
+#### Get Transfer Capabilities
+```http
+POST /api/transfer/capabilities/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-token-xxx",
+  "accountId": "account-id-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "capabilities": {
+    "rtpEligible": true,
+    "achEligible": true,
+    "wireEligible": false
+  },
+  "rtpEligible": true
+}
+```
+
+#### Create Transfer Intent
+```http
+POST /api/transfer/intent/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user-123",
+  "amount": 100.00,
+  "mode": "payment",
+  "achClass": "ppd",
+  "description": "Payment intent",
+  "metadata": {
+    "order_id": "12345"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "intent": {
+    "intentId": "intent-xxx",
+    "status": "pending",
+    "created": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### Get Transfer Intent
+```http
+POST /api/transfer/intent/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "intentId": "intent-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "intent": {
+    "intentId": "intent-xxx",
+    "amount": "100.00",
+    "mode": "payment",
+    "status": "succeeded",
+    "authorizationId": "auth-xxx",
+    "transferId": "transfer-xxx",
+    "created": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+#### Migrate Account
+```http
+POST /api/transfer/migrate_account
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accountNumber": "1234567890",
+  "routingNumber": "021000021",
+  "accountType": "checking",
+  "wireRoutingNumber": "021000021"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "accessToken": "access-token-xxx",
+  "accountId": "account-id-xxx"
+}
+```
+
+### Webhooks
+
+Transfer webhooks are sent to the configured webhook URL when transfer events occur.
+
+#### Webhook Endpoint
+```http
+POST /api/transfer/webhooks
+Content-Type: application/json
+
+{
+  "webhook_type": "TRANSFER",
+  "webhook_code": "TRANSFER_EVENTS_UPDATE",
+  "transfer_id": "transfer-xxx",
+  "item_id": "item-xxx",
+  "environment": "sandbox"
+}
+```
+
+**Webhook Types:**
+- `TRANSFER_EVENTS_UPDATE` - New transfer events available
+- `RECURRING_CANCELLED` - Recurring transfer cancelled
+- `RECURRING_NEW_TRANSFER` - New transfer from recurring schedule
+
+**Response:**
+```json
+{
+  "received": true
 }
 ```
 

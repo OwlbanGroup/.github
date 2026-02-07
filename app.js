@@ -28,6 +28,9 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Import Transfer routes
+const transferRoutes = require('./transfer-routes');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -359,6 +362,47 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Mount Transfer API routes
+app.use('/api/transfer', authenticateToken, transferRoutes);
+
+// Transfer webhook endpoint (no authentication for Plaid webhooks)
+app.post('/api/transfer/webhooks', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, transfer_id, recurring_transfer_id } = req.body;
+
+        logInfo(`Transfer webhook received: ${webhook_type} - ${webhook_code}`, req);
+
+        // Handle different webhook types
+        switch (webhook_type) {
+            case 'TRANSFER':
+                if (webhook_code === 'TRANSFER_EVENTS_UPDATE') {
+                    // New transfer events are available
+                    logInfo(`Transfer events update for transfer: ${transfer_id}`, req);
+                    // Sync events in background
+                    // You can implement event syncing logic here
+                }
+                break;
+
+            case 'RECURRING_TRANSFER':
+                if (webhook_code === 'RECURRING_CANCELLED') {
+                    logInfo(`Recurring transfer cancelled: ${recurring_transfer_id}`, req);
+                } else if (webhook_code === 'RECURRING_NEW_TRANSFER') {
+                    logInfo(`New transfer from recurring: ${recurring_transfer_id}`, req);
+                }
+                break;
+
+            default:
+                logInfo(`Unknown webhook type: ${webhook_type}`, req);
+        }
+
+        // Acknowledge webhook receipt
+        res.json({ received: true });
+    } catch (error) {
+        logError(error, req, 'Transfer webhook handler');
+        res.status(500).json({ error: 'Webhook processing failed' });
     }
 });
 
