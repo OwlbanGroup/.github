@@ -1,0 +1,818 @@
+openapi: 3.0.3
+info:
+  title: Blackbox AI Admin API
+  version: "1.0.0"
+  description: |
+    Admin endpoints for dashboard, transactions, reconciliation, refunds, and reports.
+    This API provides comprehensive financial operations management for the Blackbox AI platform.
+  contact:
+    name: Blackbox AI Engineering
+    url: https://blackbox.ai
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://admin.api.blackbox.ai/v1
+    description: Production
+  - url: https://admin-staging.api.blackbox.ai/v1
+    description: Staging
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Dashboard
+    description: Aggregated metrics and KPIs
+  - name: Customers
+    description: Customer management and usage tracking
+  - name: Transactions
+    description: Payment transaction management
+  - name: Refunds
+    description: Refund and dispute handling
+  - name: Webhooks
+    description: Payment processor webhook ingestion
+  - name: Reconciliation
+    description: Bank reconciliation and matching
+  - name: Reports
+    description: Financial reporting and exports
+
+paths:
+  /admin/overview:
+    get:
+      summary: Get aggregated KPIs for dashboard
+      description: Returns key performance indicators including MRR, churn, cash balance, and top customers
+      operationId: getAdminOverview
+      tags:
+        - Dashboard
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          description: Time period for metrics
+          schema:
+            type: string
+            enum: [day, week, month, quarter, year]
+            default: month
+        - name: from
+          in: query
+          description: Start date for custom period
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: End date for custom period
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: KPI payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+              examples:
+                success:
+                  value:
+                    mrr: 125000.00
+                    net_new_mrr: 15000.00
+                    cash_balance: 450000.00
+                    active_customers: 342
+                    churn_rate: 0.035
+                    top_customers:
+                      - id: "cust_abc123"
+                        name: "Acme Corp"
+                        monthly_spend: 5000.00
+                      - id: "cust_def456"
+                        name: "TechStart Inc"
+                        monthly_spend: 4200.00
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /customers/{customerId}/usage:
+    get:
+      summary: Get customer usage and billing timeline
+      description: Returns detailed usage metrics and billing history for a specific customer
+      operationId: getCustomerUsage
+      tags:
+        - Customers
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          description: Customer UUID
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: Start date for usage data
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: End date for usage data
+          schema:
+            type: string
+            format: date
+        - name: granularity
+          in: query
+          description: Data point granularity
+          schema:
+            type: string
+            enum: [hour, day, week, month]
+            default: day
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Usage timeline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageTimeline'
+              examples:
+                success:
+                  value:
+                    customer_id: "cust_abc123"
+                    period:
+                      from: "2026-01-01"
+                      to: "2026-01-31"
+                    points:
+                      - date: "2026-01-01"
+                        tokens: 150000
+                        requests: 1250
+                        cost: 45.00
+                      - date: "2026-01-02"
+                        tokens: 175000
+                        requests: 1420
+                        cost: 52.50
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /transactions:
+    get:
+      summary: List transactions with filters
+      description: Retrieve paginated list of payment transactions with advanced filtering
+      operationId: listTransactions
+      tags:
+        - Transactions
+      parameters:
+        - name: status
+          in: query
+          description: Filter by transaction status
+          schema:
+            type: string
+            enum: [pending, settled, failed, refunded, disputed]
+        - name: from
+          in: query
+          description: Start date for transaction search
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: End date for transaction search
+          schema:
+            type: string
+            format: date
+        - name: processor
+          in: query
+          description: Filter by payment processor
+          schema:
+            type: string
+            enum: [stripe, paypal, plaid]
+        - name: customer_id
+          in: query
+          description: Filter by customer UUID
+          schema:
+            type: string
+            format: uuid
+        - name: min_amount
+          in: query
+          description: Minimum transaction amount
+          schema:
+            type: number
+        - name: max_amount
+          in: query
+          description: Maximum transaction amount
+          schema:
+            type: number
+        - name: page
+          in: query
+          description: Page number for pagination
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Number of results per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: sort
+          in: query
+          description: Sort field and direction
+          schema:
+            type: string
+            enum: [created_at:asc, created_at:desc, amount:asc, amount:desc]
+            default: created_at:desc
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Transaction list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+              examples:
+                success:
+                  value:
+                    data:
+                      - id: "txn_abc123"
+                        invoice_id: "inv_xyz789"
+                        customer_id: "cust_def456"
+                        amount: 99.00
+                        currency: "USD"
+                        status: "settled"
+                        processor: "stripe"
+                        processor_id: "pi_1234567890"
+                        fees: 3.17
+                        created_at: "2026-02-01T15:30:00Z"
+                    pagination:
+                      current_page: 1
+                      total_pages: 15
+                      total_count: 742
+                      per_page: 50
+
+  /transactions/{id}:
+    get:
+      summary: Get transaction details
+      description: Retrieve full details for a specific transaction including audit log and raw webhook data
+      operationId: getTransaction
+      tags:
+        - Transactions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Transaction UUID
+          schema:
+            type: string
+            format: uuid
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Transaction details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /transactions/{id}/refund:
+    post:
+      summary: Initiate refund for a transaction
+      description: Create a full or partial refund for a settled transaction
+      operationId: refundTransaction
+      tags:
+        - Refunds
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Transaction UUID to refund
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                amount:
+                  type: number
+                  description: Refund amount (omit for full refund)
+                  minimum: 0.01
+                reason:
+                  type: string
+                  description: Reason for refund
+                  enum: [duplicate, fraudulent, requested_by_customer, product_issue, other]
+                notes:
+                  type: string
+                  description: Additional notes for internal tracking
+                  maxLength: 500
+            examples:
+              partial:
+                value:
+                  amount: 50.00
+                  reason: "product_issue"
+                  notes: "Customer reported partial service outage"
+              full:
+                value:
+                  reason: "requested_by_customer"
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Refund initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+              examples:
+                success:
+                  value:
+                    id: "ref_abc123"
+                    transaction_id: "txn_xyz789"
+                    amount: 50.00
+                    status: "pending"
+                    reason: "product_issue"
+                    created_at: "2026-02-07T10:15:00Z"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /webhooks/{processor}:
+    post:
+      summary: Ingest payment processor webhooks
+      description: Webhook endpoint for payment processors to send transaction updates
+      operationId: receiveWebhook
+      tags:
+        - Webhooks
+      parameters:
+        - name: processor
+          in: path
+          required: true
+          description: Payment processor name
+          schema:
+            type: string
+            enum: [stripe, paypal, plaid]
+      requestBody:
+        required: true
+        description: Processor-specific webhook payload
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Raw webhook payload from processor
+      security: []
+      responses:
+        '200':
+          description: Webhook accepted and processed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: boolean
+                  event_id:
+                    type: string
+        '400':
+          description: Invalid webhook signature or payload
+
+  /reconciliation/matches:
+    get:
+      summary: List reconciliation matches
+      description: Retrieve bank transaction reconciliation matches with filtering
+      operationId: listReconciliationMatches
+      tags:
+        - Reconciliation
+      parameters:
+        - name: method
+          in: query
+          description: Match method filter
+          schema:
+            type: string
+            enum: [auto, manual]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Reconciliation matches list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReconciliationMatch'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /reconciliation/matches:
+    post:
+      summary: Create manual reconciliation match
+      description: Manually match a transaction to a bank transaction
+      operationId: createReconciliationMatch
+      tags:
+        - Reconciliation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - transaction_id
+                - bank_txn_id
+                - matched_amount
+              properties:
+                transaction_id:
+                  type: string
+                  format: uuid
+                bank_txn_id:
+                  type: string
+                matched_amount:
+                  type: number
+                notes:
+                  type: string
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Match created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationMatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /reports/revenue:
+    get:
+      summary: Generate revenue report
+      description: Export revenue report in various formats
+      operationId: getRevenueReport
+      tags:
+        - Reports
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [json, csv, xlsx]
+            default: json
+        - name: grouping
+          in: query
+          description: Grouping dimension
+          schema:
+            type: string
+            enum: [day, week, month, customer, plan]
+            default: day
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Revenue report
+          content:
+            application/json:
+              schema:
+                type: object
+            text/csv:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token with admin scope. Include in Authorization header as 'Bearer {token}'
+
+  schemas:
+    Overview:
+      type: object
+      properties:
+        mrr:
+          type: number
+          format: decimal
+          description: Monthly Recurring Revenue
+          example: 125000.00
+        net_new_mrr:
+          type: number
+          format: decimal
+          description: Net new MRR for the period
+          example: 15000.00
+        cash_balance:
+          type: number
+          format: decimal
+          description: Current cash balance
+          example: 450000.00
+        active_customers:
+          type: integer
+          description: Number of active customers
+          example: 342
+        churn_rate:
+          type: number
+          format: decimal
+          description: Customer churn rate (0-1)
+          example: 0.035
+        top_customers:
+          type: array
+          description: Top customers by spend
+          items:
+            $ref: '#/components/schemas/TopCustomer'
+
+    TopCustomer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        monthly_spend:
+          type: number
+          format: decimal
+
+    UsageTimeline:
+      type: object
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              tokens:
+                type: number
+                description: Token usage
+              requests:
+                type: integer
+                description: API request count
+              cost:
+                type: number
+                description: Cost for this period
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        invoice_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: decimal
+        currency:
+          type: string
+          example: USD
+        status:
+          type: string
+          enum: [pending, settled, failed, refunded, disputed]
+        processor:
+          type: string
+          enum: [stripe, paypal, plaid]
+        processor_id:
+          type: string
+          description: External processor transaction ID
+        fees:
+          type: number
+          format: decimal
+          description: Processing fees
+        created_at:
+          type: string
+          format: date-time
+
+    TransactionDetail:
+      allOf:
+        - $ref: '#/components/schemas/Transaction'
+        - type: object
+          properties:
+            metadata:
+              type: object
+              description: Raw processor payload
+            audit_log:
+              type: array
+              items:
+                type: object
+                properties:
+                  timestamp:
+                    type: string
+                    format: date-time
+                  actor:
+                    type: string
+                  action:
+                    type: string
+                  details:
+                    type: object
+
+    Refund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        transaction_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: decimal
+        status:
+          type: string
+          enum: [pending, succeeded, failed, cancelled]
+        reason:
+          type: string
+        notes:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        processed_at:
+          type: string
+          format: date-time
+
+    ReconciliationMatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        transaction_id:
+          type: string
+          format: uuid
+        bank_txn_id:
+          type: string
+        matched_amount:
+          type: number
+          format: decimal
+        matched_at:
+          type: string
+          format: date-time
+        method:
+          type: string
+          enum: [auto, manual]
+        confidence:
+          type: number
+          description: Confidence score for auto-matches (0-1)
+        notes:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        current_page:
+          type: integer
+        total_pages:
+          type: integer
+        total_count:
+          type: integer
+        per_page:
+          type: integer
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            validation:
+              value:
+                error:
+                  code: "VALIDATION_ERROR"
+                  message: "Invalid request parameters"
+                  details:
+                    fields:
+                      - field: "amount"
+                        error: "must be greater than 0"
+
+    Unauthorized:
+      description: Unauthorized - invalid or missing token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            missing_token:
+              value:
+                error:
+                  code: "UNAUTHORIZED"
+                  message: "Missing or invalid authentication token"
+
+    Forbidden:
+      description: Forbidden - insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            insufficient_permissions:
+              value:
+                error:
+                  code: "FORBIDDEN"
+                  message: "Insufficient permissions for this operation"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            not_found:
+              value:
+                error:
+                  code: "NOT_FOUND"
+                  message: "Requested resource not found"
