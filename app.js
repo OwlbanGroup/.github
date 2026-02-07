@@ -303,7 +303,210 @@ app.get('/api/financial/metrics/:symbol', authenticateToken, async (req, res) =>
     }
 });
 
-// Endpoint for banking transactions (Plaid integration)
+// Plaid Banking Endpoints
+
+// Create Link Token - Required to initialize Plaid Link
+app.post('/api/plaid/link/token/create', authenticateToken, async (req, res) => {
+    try {
+        const { userId, products } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: 'User ID required' });
+        }
+
+        const linkTokenResponse = await financialManager.plaid.createLinkToken(userId, products);
+        res.json({
+            link_token: linkTokenResponse.link_token,
+            expiration: linkTokenResponse.expiration,
+            request_id: linkTokenResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating link token:', error.message);
+        res.status(500).json({ error: 'Failed to create link token', details: error.message });
+    }
+});
+
+// Exchange Public Token for Access Token
+app.post('/api/plaid/item/public_token/exchange', authenticateToken, async (req, res) => {
+    try {
+        const { public_token } = req.body;
+
+        if (!public_token) {
+            return res.status(400).json({ error: 'Public token required' });
+        }
+
+        const exchangeResponse = await financialManager.plaid.exchangePublicToken(public_token);
+        res.json({
+            access_token: exchangeResponse.access_token,
+            item_id: exchangeResponse.item_id,
+            request_id: exchangeResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error exchanging public token:', error.message);
+        res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Get Accounts
+app.post('/api/plaid/accounts/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const accountsResponse = await financialManager.plaid.getAccounts(access_token);
+        res.json({
+            accounts: accountsResponse.accounts,
+            item: accountsResponse.item,
+            request_id: accountsResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching accounts:', error.message);
+        res.status(500).json({ error: 'Failed to fetch accounts', details: error.message });
+    }
+});
+
+// Get Transactions
+app.post('/api/plaid/transactions/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token, start_date, end_date, options } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        if (!start_date || !end_date) {
+            return res.status(400).json({ error: 'Start date and end date required (format: YYYY-MM-DD)' });
+        }
+
+        const transactionsResponse = await financialManager.plaid.getTransactions(
+            access_token,
+            start_date,
+            end_date,
+            options
+        );
+
+        res.json({
+            accounts: transactionsResponse.accounts,
+            transactions: transactionsResponse.transactions,
+            total_transactions: transactionsResponse.total_transactions,
+            item: transactionsResponse.item,
+            request_id: transactionsResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching transactions:', error.message);
+        res.status(500).json({ error: 'Failed to fetch transactions', details: error.message });
+    }
+});
+
+// Get Balance
+app.post('/api/plaid/accounts/balance/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const balanceResponse = await financialManager.plaid.getBalance(access_token);
+        res.json({
+            accounts: balanceResponse.accounts,
+            item: balanceResponse.item,
+            request_id: balanceResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching balance:', error.message);
+        res.status(500).json({ error: 'Failed to fetch balance', details: error.message });
+    }
+});
+
+// Get Identity
+app.post('/api/plaid/identity/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const identityResponse = await financialManager.plaid.getIdentity(access_token);
+        res.json({
+            accounts: identityResponse.accounts,
+            item: identityResponse.item,
+            request_id: identityResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching identity:', error.message);
+        res.status(500).json({ error: 'Failed to fetch identity', details: error.message });
+    }
+});
+
+// Get Auth (Bank Account and Routing Numbers)
+app.post('/api/plaid/auth/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const authResponse = await financialManager.plaid.getAuth(access_token);
+        res.json({
+            accounts: authResponse.accounts,
+            numbers: authResponse.numbers,
+            item: authResponse.item,
+            request_id: authResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching auth data:', error.message);
+        res.status(500).json({ error: 'Failed to fetch auth data', details: error.message });
+    }
+});
+
+// Get Item
+app.post('/api/plaid/item/get', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const itemResponse = await financialManager.plaid.getItem(access_token);
+        res.json({
+            item: itemResponse.item,
+            status: itemResponse.status,
+            request_id: itemResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error fetching item:', error.message);
+        res.status(500).json({ error: 'Failed to fetch item', details: error.message });
+    }
+});
+
+// Remove Item
+app.post('/api/plaid/item/remove', authenticateToken, async (req, res) => {
+    try {
+        const { access_token } = req.body;
+
+        if (!access_token) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const removeResponse = await financialManager.plaid.removeItem(access_token);
+        res.json({
+            removed: removeResponse.removed,
+            request_id: removeResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error removing item:', error.message);
+        res.status(500).json({ error: 'Failed to remove item', details: error.message });
+    }
+});
+
+// Legacy endpoint for backward compatibility - Get banking transactions
 app.get('/api/financial/banking/transactions', authenticateToken, async (req, res) => {
     try {
         const { accessToken, startDate, endDate } = req.query;
@@ -322,43 +525,6 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
     } catch (error) {
         console.error('Error fetching banking transactions:', error.message);
         res.status(500).json({ error: 'Failed to fetch banking transactions', details: error.message });
-    }
-});
-
-// Endpoint for Plaid Link token creation
-app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
-    try {
-        const { userId } = req.body;
-
-        if (!userId) {
-            return res.status(400).json({ error: 'User ID required' });
-        }
-
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
-        res.json({ linkToken: linkToken.link_token });
-    } catch (error) {
-        console.error('Error creating link token:', error.message);
-        res.status(500).json({ error: 'Failed to create link token', details: error.message });
-    }
-});
-
-// Endpoint for Plaid public token exchange
-app.post('/api/financial/banking/exchange-token', authenticateToken, async (req, res) => {
-    try {
-        const { publicToken } = req.body;
-
-        if (!publicToken) {
-            return res.status(400).json({ error: 'Public token required' });
-        }
-
-        const exchangeResponse = await financialManager.plaid.exchangePublicToken(publicToken);
-        res.json({
-            accessToken: exchangeResponse.access_token,
-            itemId: exchangeResponse.item_id
-        });
-    } catch (error) {
-        console.error('Error exchanging public token:', error.message);
-        res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
     }
 });
 

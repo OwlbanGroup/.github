@@ -45,11 +45,16 @@ const financialConfig = {
     clientId: process.env.PLAID_CLIENT_ID,
     secret: process.env.PLAID_SECRET,
     environment: process.env.PLAID_ENV || 'sandbox', // sandbox, development, production
+    // Plaid API uses different host URLs based on environment
     baseUrl: {
       sandbox: 'https://sandbox.plaid.com',
       development: 'https://development.plaid.com',
       production: 'https://production.plaid.com'
     },
+    // Products to request access to
+    products: ['transactions', 'auth', 'identity', 'balance'],
+    countryCodes: ['US', 'CA'],
+    language: 'en',
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
