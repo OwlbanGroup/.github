@@ -28,6 +28,12 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Import payment infrastructure
+const { postgresManager } = require('./database/postgres');
+const { paymentService } = require('./services/payment-service');
+const { webhookService } = require('./services/webhook-service');
+const paymentAdminRoutes = require('./routes/payment-admin-routes');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -123,6 +129,9 @@ app.use(limiter);
 app.use('/api', validateApiVersion);
 app.use('/api', ensureCompatibility);
 app.use('/api', formatResponse);
+
+// Payment Admin Routes
+app.use('/api/admin/payments', paymentAdminRoutes);
 
 // Redis client for caching
 const redisClient = createClient();
@@ -1186,6 +1195,22 @@ app.use('*', (req, res) => {
 // Start server
 async function startServer() {
     try {
+        // Initialize payment infrastructure if PostgreSQL is configured
+        if (process.env.POSTGRES_HOST && process.env.POSTGRES_DB) {
+            try {
+                console.log('💳 Initializing payment infrastructure...');
+                await postgresManager.connect();
+                paymentService.initialize();
+                webhookService.initialize();
+                console.log('✅ Payment infrastructure initialized');
+            } catch (error) {
+                console.warn('⚠️  Payment infrastructure initialization failed:', error.message);
+                console.warn('   Server will start without payment features');
+            }
+        } else {
+            console.log('ℹ️  PostgreSQL not configured - payment features disabled');
+        }
+
         // Find available port if needed
         const finalPort = await findAvailablePort(port);
         if (finalPort !== port) {
@@ -1197,6 +1222,7 @@ async function startServer() {
             console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
             console.log(`🔗 WebSocket server enabled for real-time features`);
             console.log(`📈 Financial data integration active`);
+            console.log(`💳 Payment infrastructure: ${postgresManager.isConnected ? 'enabled' : 'disabled'}`);
             console.log(`🤖 AI services: OpenAI, Hugging Face, Google Cloud, Azure, AWS, NVIDIA`);
             console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
         });
@@ -1204,7 +1230,10 @@ async function startServer() {
         // Handle server shutdown gracefully
         process.on('SIGTERM', () => {
             console.log('SIGTERM received, shutting down gracefully');
-            server.close(() => {
+            server.close(async () => {
+                if (postgresManager.isConnected) {
+                    await postgresManager.close();
+                }
                 console.log('Server closed');
                 process.exit(0);
             });
@@ -1212,7 +1241,10 @@ async function startServer() {
 
         process.on('SIGINT', () => {
             console.log('SIGINT received, shutting down gracefully');
-            server.close(() => {
+            server.close(async () => {
+                if (postgresManager.isConnected) {
+                    await postgresManager.close();
+                }
                 console.log('Server closed');
                 process.exit(0);
             });
