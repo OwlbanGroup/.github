@@ -1142,6 +1142,138 @@ async function getPortfolioData(portfolioId) {
     };
 }
 
+// Agent Management API Routes
+const agentRegistry = require('./agents/registry');
+const { executeAgent } = require('./agents/executor');
+
+// Get all agents
+app.get('/api/agents', (req, res) => {
+    try {
+        const agents = agentRegistry.getAllAgents();
+        res.json({
+            success: true,
+            agents,
+            stats: agentRegistry.getAgentStats()
+        });
+    } catch (error) {
+        logger.error('Failed to fetch agents:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch agents' });
+    }
+});
+
+// Get featured agents
+app.get('/api/agents/featured', (req, res) => {
+    try {
+        const featured = agentRegistry.getFeaturedAgents();
+        res.json({
+            success: true,
+            agents: featured,
+            count: featured.length
+        });
+    } catch (error) {
+        logger.error('Failed to fetch featured agents:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch featured agents' });
+    }
+});
+
+// Get agent by ID
+app.get('/api/agents/:id', (req, res) => {
+    try {
+        const agent = agentRegistry.getAgentById(req.params.id);
+        if (!agent) {
+            return res.status(404).json({ success: false, error: 'Agent not found' });
+        }
+        res.json({ success: true, agent });
+    } catch (error) {
+        logger.error('Failed to fetch agent:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch agent' });
+    }
+});
+
+// Search agents
+app.get('/api/agents/search/:query', (req, res) => {
+    try {
+        const results = agentRegistry.searchAgents(req.params.query);
+        res.json({
+            success: true,
+            agents: results,
+            count: results.length,
+            query: req.params.query
+        });
+    } catch (error) {
+        logger.error('Failed to search agents:', error);
+        res.status(500).json({ success: false, error: 'Failed to search agents' });
+    }
+});
+
+// Get agents by category
+app.get('/api/agents/category/:category', (req, res) => {
+    try {
+        const agents = agentRegistry.getAgentsByCategory(req.params.category);
+        res.json({
+            success: true,
+            agents,
+            count: agents.length,
+            category: req.params.category
+        });
+    } catch (error) {
+        logger.error('Failed to fetch agents by category:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch agents by category' });
+    }
+});
+
+// Get all categories
+app.get('/api/agents/categories/all', (req, res) => {
+    try {
+        const categories = agentRegistry.getAllCategories();
+        res.json({ success: true, categories });
+    } catch (error) {
+        logger.error('Failed to fetch categories:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch categories' });
+    }
+});
+
+// Execute agent task
+app.post('/api/agents/:id/execute', authenticateToken, express.json(), async (req, res) => {
+    try {
+        const agent = agentRegistry.getAgentById(req.params.id);
+        if (!agent) {
+            return res.status(404).json({ success: false, error: 'Agent not found' });
+        }
+
+        const { task, config } = req.body;
+        if (!task || !task.input) {
+            return res.status(400).json({ success: false, error: 'Task input is required' });
+        }
+
+        // Execute agent
+        const result = await executeAgent(agent, task, req.user.userId, config);
+
+        res.json({
+            success: result.success,
+            result: result.result,
+            error: result.error,
+            executionTime: result.executionTime,
+            agentId: agent.id,
+            agentName: agent.name
+        });
+    } catch (error) {
+        logger.error('Failed to execute agent:', error);
+        res.status(500).json({ success: false, error: 'Failed to execute agent' });
+    }
+});
+
+// Get agent statistics
+app.get('/api/agents/stats/overview', (req, res) => {
+    try {
+        const stats = agentRegistry.getAgentStats();
+        res.json({ success: true, stats });
+    } catch (error) {
+        logger.error('Failed to fetch agent stats:', error);
+        res.status(500).json({ success: false, error: 'Failed to fetch agent stats' });
+    }
+});
+
 // Helper function to get market news (mock implementation)
 async function getMarketNews(categories) {
     // In production, this would fetch from news API
