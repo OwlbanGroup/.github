@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revenue Analytics Dashboard - OSCAR BROOME</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: #667eea;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-card h3 {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .stat-card .value {
+            color: #667eea;
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-card .change {
+            font-size: 0.9em;
+        }
+
+        .stat-card .change.positive {
+            color: #10b981;
+        }
+
+        .stat-card .change.negative {
+            color: #ef4444;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .chart-container h2 {
+            color: #667eea;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .controls h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+
+        .control-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .control-group input,
+        .control-group select,
+        .control-group button {
+            padding: 10px 15px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .control-group button {
+            background: #667eea;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s ease;
+        }
+
+        .control-group button:hover {
+            background: #5568d3;
+        }
+
+        .alerts-container {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+
+        .alert {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .alert.success {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .alert.warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .alert.info {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .comparison-table {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background: #667eea;
+            color: white;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        tr:hover {
+            background: #f9fafb;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .export-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .export-btn {
+            padding: 10px 20px;
+            background: #10b981;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s ease;
+        }
+
+        .export-btn:hover {
+            background: #059669;
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header h1 {
+                font-size: 1.8em;
+            }
+
+            .control-group {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Revenue Analytics Dashboard</h1>
+            <p>Comprehensive revenue tracking, forecasting, and analysis</p>
+        </div>
+
+        <div class="controls">
+            <h3>Dashboard Controls</h3>
+            <div class="control-group">
+                <label>Select Company:</label>
+                <select id="symbolSelect">
+                    <option value="AAPL">Apple (AAPL)</option>
+                    <option value="MSFT">Microsoft (MSFT)</option>
+                    <option value="GOOGL">Google (GOOGL)</option>
+                    <option value="AMZN">Amazon (AMZN)</option>
+                    <option value="META">Meta (META)</option>
+                </select>
+                <button onclick="loadCompanyData()">Load Analytics</button>
+                <button onclick="loadForecast()">Load Forecast</button>
+                <button onclick="loadComparison()">Compare All</button>
+            </div>
+            <div class="export-buttons">
+                <button class="export-btn" onclick="exportReport('json')">Export JSON</button>
+                <button class="export-btn" onclick="exportReport('csv')">Export CSV</button>
+            </div>
+        </div>
+
+        <div id="loading" class="loading" style="display: none;">
+            Loading revenue data...
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <h3>Total Revenue</h3>
+                <div class="value" id="totalRevenue">$0</div>
+                <div class="change positive" id="revenueChange">+0%</div>
+            </div>
+            <div class="stat-card">
+                <h3>Net Income</h3>
+                <div class="value" id="netIncome">$0</div>
+                <div class="change positive" id="incomeChange">+0%</div>
+            </div>
+            <div class="stat-card">
+                <h3>Profit Margin</h3>
+                <div class="value" id="profitMargin">0%</div>
+                <div class="change positive" id="marginChange">+0%</div>
+            </div>
+            <div class="stat-card">
+                <h3>Revenue Growth</h3>
+                <div class="value" id="revenueGrowth">0%</div>
+                <div class="change positive" id="growthChange">YoY</div>
+            </div>
+        </div>
+
+        <div class="alerts-container" id="alertsContainer">
+            <h3>Revenue Alerts</h3>
+            <div id="alerts">
+                <p style="color: #666;">No alerts at this time</p>
+            </div>
+        </div>
+
+        <div class="chart-container">
+            <h2>Revenue Forecast</h2>
+            <canvas id="forecastChart"></canvas>
+        </div>
+
+        <div class="chart-container">
+            <h2>Revenue vs Profit Trends</h2>
+            <canvas id="trendsChart"></canvas>
+        </div>
+
+        <div class="comparison-table">
+            <h2>Company Comparison</h2>
+            <table id="comparisonTable">
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Revenue</th>
+                        <th>Profit Margin</th>
+                        <th>Growth %</th>
+                        <th>ROE %</th>
+                        <th>Revenue Rank</th>
+                    </tr>
+                </thead>
+                <tbody id="comparisonBody">
+                    <tr>
+                        <td colspan="6" style="text-align: center; color: #666;">Load comparison data to view</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let forecastChart = null;
+        let trendsChart = null;
+        let currentToken = localStorage.getItem('authToken');
+
+        // Initialize charts
+        function initCharts() {
+            const forecastCtx = document.getElementById('forecastChart').getContext('2d');
+            forecastChart = new Chart(forecastCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Forecasted Revenue',
+                        data: [],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + (value / 1000000000).toFixed(2) + 'B';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            const trendsCtx = document.getElementById('trendsChart').getContext('2d');
+            trendsChart = new Chart(trendsCtx, {
+                type: 'bar',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Revenue',
+                        data: [],
+                        backgroundColor: '#667eea'
+                    }, {
+                        label: 'Net Income',
+                        data: [],
+                        backgroundColor: '#10b981'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: true
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value) {
+                                    return '$' + (value / 1000000000).toFixed(2) + 'B';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Format currency
+        function formatCurrency(value) {
+            if (value >= 1000000000000) {
+                return '$' + (value / 1000000000000).toFixed(2) + 'T';
+            } else if (value >= 1000000000) {
+                return '$' + (value / 1000000000).toFixed(2) + 'B';
+            } else if (value >= 1000000) {
+                return '$' + (value / 1000000).toFixed(2) + 'M';
+            }
+            return '$' + value.toFixed(2);
+        }
+
+        // Load company analytics
+        async function loadCompanyData() {
+            const symbol = document.getElementById('symbolSelect').value;
+            document.getElementById('loading').style.display = 'block';
+
+            try {
+                const response = await fetch(`/api/revenue/analytics/${symbol}?includeForecast=true&includeTrends=true&includeComparison=true`, {
+                    headers: {
+                        'Authorization': `Bearer ${currentToken}`
+                    }
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    const data = result.data;
+
+                    // Update stats
+                    document.getElementById('totalRevenue').textContent = formatCurrency(data.currentMetrics.revenue);
+                    document.getElementById('netIncome').textContent = formatCurrency(data.currentMetrics.netIncome);
+                    document.getElementById('profitMargin').textContent = data.currentMetrics.profitMargin.toFixed(2) + '%';
+                    document.getElementById('revenueGrowth').textContent = data.growth.revenueGrowth.toFixed(2) + '%';
+
+                    // Update change indicators
+                    updateChangeIndicator('revenueChange', data.growth.revenueGrowth);
+                    updateChangeIndicator('incomeChange', data.growth.profitGrowth);
+
+                    // Load forecast data if available
+                    if (data.forecast) {
+                        updateForecastChart(data.forecast);
+                    }
+
+                    // Check for alerts
+                    checkAlerts(symbol);
+                } else {
+                    alert('Failed to load analytics: ' + result.error);
+                }
+            } catch (error) {
+                console.error('Error loading company data:', error);
+                alert('Error loading data. Please ensure you are logged in.');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // Update change indicator
+        function updateChangeIndicator(elementId, value) {
+            const element = document.getElementById(elementId);
+            element.className = 'change ' + (value >= 0 ? 'positive' : 'negative');
+            element.textContent = (value >= 0 ? '+' : '') + value.toFixed(2) + '%';
+        }
+
+        // Update forecast chart
+        function updateForecastChart(forecast) {
+            const labels = ['Current', ...forecast.quarters.map(q => q.quarter)];
+            const data = [forecast.baseRevenue, ...forecast.quarters.map(q => q.forecastedRevenue)];
+
+            forecastChart.data.labels = labels;
+            forecastChart.data.datasets[0].data = data;
+            forecastChart.update();
+        }
+
+        // Load forecast
+        async function loadForecast() {
+            const symbol = document.getElementById('symbolSelect').value;
+
+            try {
+                const response = await fetch(`/api/revenue/forecast/${symbol}`, {
+                    headers: {
+                        'Authorization': `Bearer ${currentToken}`
+                    }
+                });
+
+                const result = await response.json();
+
+                if (result.success && result.forecast) {
+                    updateForecastChart(result.forecast);
+                }
+            } catch (error) {
+                console.error('Error loading forecast:', error);
+            }
+        }
+
+        // Load comparison
+        async function loadComparison() {
+            document.getElementById('loading').style.display = 'block';
+
+            try {
+                const symbols = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'];
+                const response = await fetch('/api/revenue/compare', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentToken}`
+                    },
+                    body: JSON.stringify({ symbols })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    updateComparisonTable(result.data.companies);
+                }
+            } catch (error) {
+                console.error('Error loading comparison:', error);
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        // Update comparison table
+        function updateComparisonTable(companies) {
+            const tbody = document.getElementById('comparisonBody');
+            tbody.innerHTML = '';
+
+            companies.forEach(company => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><strong>${company.symbol}</strong></td>
+                    <td>${formatCurrency(company.revenue)}</td>
+                    <td>${company.profitMargin.toFixed(2)}%</td>
+                    <td class="${company.growth >= 0 ? 'change positive' : 'change negative'}">${company.growth.toFixed(2)}%</td>
+                    <td>${company.roe.toFixed(2)}%</td>
+                    <td>#${company.revenueRank}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // Check alerts
+        async function checkAlerts(symbol) {
+            try {
+                const response = await fetch(`/api/revenue/alerts/${symbol}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentToken}`
+                    },
+                    body: JSON.stringify({
+                        minGrowthRate: 5,
+                        minProfitMargin: 10,
+                        minROE: 15
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success && result.data.alerts.length > 0) {
+                    displayAlerts(result.data.alerts);
+                }
+            } catch (error) {
+                console.error('Error checking alerts:', error);
+            }
+        }
+
+        // Display alerts
+        function displayAlerts(alerts) {
+            const container = document.getElementById('alerts');
+            container.innerHTML = '';
+
+            alerts.forEach(alert => {
+                const alertDiv = document.createElement('div');
+                alertDiv.className = `alert ${alert.type}`;
+                alertDiv.textContent = alert.message;
+                container.appendChild(alertDiv);
+            });
+        }
+
+        // Export report
+        async function exportReport(format) {
+            const symbols = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'];
+
+            try {
+                const response = await fetch('/api/revenue/report', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentToken}`
+                    },
+                    body: JSON.stringify({ symbols, format })
+                });
+
+                if (format === 'csv') {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `revenue-report-${Date.now()}.csv`;
+                    a.click();
+                } else {
+                    const result = await response.json();
+                    const blob = new Blob([JSON.stringify(result.data, null, 2)], { type: 'application/json' });
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `revenue-report-${Date.now()}.json`;
+                    a.click();
+                }
+            } catch (error) {
+                console.error('Error exporting report:', error);
+                alert('Error exporting report');
+            }
+        }
+
+        // Auto-login for demo (remove in production)
+        async function autoLogin() {
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: 'demo',
+                        password: 'demo123'
+                    })
+                });
+
+                const result = await response.json();
+                if (result.token) {
+                    currentToken = result.token;
+                    localStorage.setItem('authToken', result.token);
+                }
+            } catch (error) {
+                console.log('Auto-login failed, please login manually');
+            }
+        }
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', async () => {
+            initCharts();
+            if (!currentToken) {
+                await autoLogin();
+            }
+            loadCompanyData();
+        });
+    </script>
+</body>
+</html>

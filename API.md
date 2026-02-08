@@ -752,6 +752,358 @@ When rate limit is exceeded:
 }
 ```
 
+## 💰 Revenue Analytics Endpoints (NEW)
+
+### Get Revenue Analytics
+Get comprehensive revenue analytics for a company including metrics, growth, efficiency, and valuation.
+
+```http
+GET /api/revenue/analytics/:symbol?includeForecast=true&includeTrends=true&includeComparison=true
+Authorization: Bearer <token>
+```
+
+**Parameters:**
+- `symbol` (path): Stock symbol (e.g., AAPL, MSFT)
+- `includeForecast` (query): Include revenue forecast (default: true)
+- `includeTrends` (query): Include trend analysis (default: true)
+- `includeComparison` (query): Include industry comparison (default: true)
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "symbol": "AAPL",
+    "currentMetrics": {
+      "revenue": 383285000000,
+      "grossProfit": 169148000000,
+      "netIncome": 97000000000,
+      "profitMargin": 25.31,
+      "grossMargin": 44.13,
+      "operatingCashFlow": 110543000000,
+      "freeCashFlow": 99584000000
+    },
+    "growth": {
+      "revenueGrowth": 8.5,
+      "profitGrowth": 12.3,
+      "ebitdaGrowth": 10.2
+    },
+    "efficiency": {
+      "returnOnEquity": 147.45,
+      "returnOnAssets": 27.5,
+      "assetTurnover": 1.09,
+      "operatingEfficiency": 0.32
+    },
+    "valuation": {
+      "marketCap": 2900000000000,
+      "priceToSales": 7.57,
+      "evToRevenue": 7.82,
+      "evToEbitda": 24.5
+    },
+    "forecast": {
+      "method": "growth-based",
+      "quarters": [
+        {
+          "quarter": "Q1",
+          "forecastedRevenue": 391483250000,
+          "confidence": 90,
+          "range": {
+            "low": 352334925000,
+            "high": 430631575000
+          }
+        }
+      ]
+    },
+    "trends": {
+      "direction": "upward",
+      "strength": "strong",
+      "volatility": "low",
+      "seasonality": "detected"
+    },
+    "industryComparison": {
+      "profitMargin": {
+        "company": 25.31,
+        "industry": 15.5,
+        "performance": "outperforming"
+      }
+    }
+  }
+}
+```
+
+### Get Revenue Forecast
+Get revenue forecast for next 4 quarters.
+
+```http
+GET /api/revenue/forecast/:symbol
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "symbol": "AAPL",
+  "forecast": {
+    "baseRevenue": 383285000000,
+    "assumedGrowthRate": 8.5,
+    "quarters": [
+      {
+        "quarter": "Q1",
+        "forecastedRevenue": 391483250000,
+        "confidence": 90
+      }
+    ],
+    "yearlyForecast": 415874225000
+  }
+}
+```
+
+### Compare Multiple Companies
+Compare revenue metrics across multiple companies.
+
+```http
+POST /api/revenue/compare
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "symbols": ["AAPL", "MSFT", "GOOGL", "AMZN"]
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "companies": [
+      {
+        "symbol": "AAPL",
+        "revenue": 383285000000,
+        "profitMargin": 25.31,
+        "growth": 8.5,
+        "roe": 147.45,
+        "revenueRank": 1,
+        "growthRank": 3,
+        "profitabilityRank": 1
+      }
+    ],
+    "summary": {
+      "totalCompanies": 4,
+      "totalRevenue": 1500000000000,
+      "avgProfitMargin": 18.5,
+      "avgGrowth": 10.2
+    }
+  }
+}
+```
+
+### Get Revenue KPIs
+Get real-time revenue KPIs for multiple companies.
+
+```http
+GET /api/revenue/kpis?symbols=AAPL,MSFT,GOOGL
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "timestamp": "2024-01-15T10:30:00Z",
+    "symbols": ["AAPL", "MSFT", "GOOGL"],
+    "metrics": {
+      "totalRevenue": 750000000000,
+      "totalProfit": 150000000000,
+      "avgProfitMargin": 20.5,
+      "avgGrowthRate": 12.3,
+      "totalFreeCashFlow": 200000000000,
+      "avgROE": 85.2
+    },
+    "performance": {
+      "profitableCompanies": 3,
+      "growingCompanies": 3,
+      "highROECompanies": 2
+    }
+  }
+}
+```
+
+### Check Revenue Alerts
+Check for revenue alerts based on custom thresholds.
+
+```http
+POST /api/revenue/alerts/:symbol
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "minGrowthRate": 5,
+  "minProfitMargin": 10,
+  "maxDebtToEquity": 2.0,
+  "minROE": 15
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "symbol": "AAPL",
+    "alertCount": 1,
+    "alerts": [
+      {
+        "type": "success",
+        "category": "growth",
+        "message": "Strong revenue growth detected: 8.50%",
+        "severity": "info",
+        "value": 8.5
+      }
+    ],
+    "timestamp": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+### Generate Revenue Report
+Generate comprehensive revenue report with export options.
+
+```http
+POST /api/revenue/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "symbols": ["AAPL", "MSFT", "GOOGL"],
+  "format": "json"
+}
+```
+
+**Response (JSON format):**
+```json
+{
+  "success": true,
+  "data": {
+    "reportId": "REV-1705318200000",
+    "generatedAt": "2024-01-15T10:30:00Z",
+    "companies": [
+      {
+        "symbol": "AAPL",
+        "analytics": { /* Full analytics data */ }
+      }
+    ],
+    "aggregate": {
+      "totalRevenue": 750000000000,
+      "totalNetIncome": 150000000000,
+      "avgProfitMargin": 20.5,
+      "avgGrowthRate": 12.3
+    },
+    "topPerformers": {
+      "byRevenue": [
+        { "symbol": "AAPL", "revenue": 383285000000 }
+      ],
+      "byGrowth": [
+        { "symbol": "META", "growth": 22.1 }
+      ],
+      "byProfitability": [
+        { "symbol": "AAPL", "profitMargin": 25.31 }
+      ]
+    }
+  }
+}
+```
+
+**CSV Export:**
+Use `"format": "csv"` to download a CSV file with revenue data.
+
+### Get Revenue Trends
+Get revenue trend analysis for a company.
+
+```http
+GET /api/revenue/trends/:symbol
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "symbol": "AAPL",
+  "trends": {
+    "direction": "upward",
+    "strength": "strong",
+    "volatility": "low",
+    "seasonality": "detected",
+    "momentum": {
+      "shortTerm": "positive",
+      "mediumTerm": "positive",
+      "longTerm": "positive"
+    },
+    "keyDrivers": [
+      "Market expansion",
+      "Product innovation",
+      "Operational efficiency"
+    ]
+  }
+}
+```
+
+### Get Industry Comparison
+Compare company metrics to industry benchmarks.
+
+```http
+GET /api/revenue/industry-comparison/:symbol
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "symbol": "AAPL",
+  "industryComparison": {
+    "profitMargin": {
+      "company": 25.31,
+      "industry": 15.5,
+      "difference": 9.81,
+      "percentDifference": 63.29,
+      "performance": "outperforming"
+    },
+    "returnOnEquity": {
+      "company": 147.45,
+      "industry": 18.2,
+      "difference": 129.25,
+      "percentDifference": 710.16,
+      "performance": "outperforming"
+    }
+  }
+}
+```
+
+### Public Revenue Overview
+Public endpoint for basic revenue overview (no authentication required).
+
+```http
+GET /api/public/revenue/overview
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "symbols": ["AAPL", "MSFT", "GOOGL"],
+    "totalRevenue": 750000000000,
+    "avgProfitMargin": "20.50",
+    "avgGrowthRate": "12.30",
+    "timestamp": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
 ## 📝 Response Format
 
 All API responses follow this consistent format:

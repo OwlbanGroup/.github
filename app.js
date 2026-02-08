@@ -17,6 +17,7 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const { RevenueAnalyticsService } = require('./revenue-services');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -148,6 +149,9 @@ const users = [];
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
+
+// Initialize Revenue Analytics Service
+const revenueAnalytics = new RevenueAnalyticsService(financialManager);
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -532,6 +536,251 @@ app.get('/api/financial/status', authenticateToken, (req, res) => {
     } catch (error) {
         console.error('Error fetching provider status:', error.message);
         res.status(500).json({ error: 'Failed to fetch provider status', details: error.message });
+    }
+});
+
+// ========================================
+// ENHANCED REVENUE ANALYTICS ENDPOINTS
+// ========================================
+
+// Get comprehensive revenue analytics for a single company
+app.get('/api/revenue/analytics/:symbol', authenticateToken, async (req, res) => {
+    try {
+        const { symbol } = req.params;
+        const {
+            includeForecast = true,
+            includeTrends = true,
+            includeComparison = true
+        } = req.query;
+
+        const analytics = await revenueAnalytics.getRevenueAnalytics(symbol, {
+            includeForecast: includeForecast === 'true',
+            includeTrends: includeTrends === 'true',
+            includeComparison: includeComparison === 'true'
+        });
+
+        res.json({
+            success: true,
+            data: analytics
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue analytics endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch revenue analytics',
+            details: error.message
+        });
+    }
+});
+
+// Get revenue forecast for a company
+app.get('/api/revenue/forecast/:symbol', authenticateToken, async (req, res) => {
+    try {
+        const { symbol } = req.params;
+        const analytics = await revenueAnalytics.getRevenueAnalytics(symbol, {
+            includeForecast: true,
+            includeTrends: false,
+            includeComparison: false
+        });
+
+        res.json({
+            success: true,
+            symbol,
+            forecast: analytics.forecast,
+            currentRevenue: analytics.currentMetrics.revenue,
+            timestamp: analytics.timestamp
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue forecast endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to generate revenue forecast',
+            details: error.message
+        });
+    }
+});
+
+// Compare multiple companies
+app.post('/api/revenue/compare', authenticateToken, async (req, res) => {
+    try {
+        const { symbols } = req.body;
+
+        if (!symbols || !Array.isArray(symbols) || symbols.length === 0) {
+            return res.status(400).json({
+                success: false,
+                error: 'Symbols array is required'
+            });
+        }
+
+        const comparison = await revenueAnalytics.compareMultipleCompanies(symbols);
+
+        res.json({
+            success: true,
+            data: comparison
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue comparison endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to compare companies',
+            details: error.message
+        });
+    }
+});
+
+// Get revenue KPIs
+app.get('/api/revenue/kpis', authenticateToken, async (req, res) => {
+    try {
+        const { symbols } = req.query;
+        const symbolArray = symbols ? symbols.split(',') : ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'];
+
+        const kpis = await revenueAnalytics.getRevenueKPIs(symbolArray);
+
+        res.json({
+            success: true,
+            data: kpis
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue KPIs endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch revenue KPIs',
+            details: error.message
+        });
+    }
+});
+
+// Check revenue alerts
+app.post('/api/revenue/alerts/:symbol', authenticateToken, async (req, res) => {
+    try {
+        const { symbol } = req.params;
+        const thresholds = req.body;
+
+        const alerts = await revenueAnalytics.checkRevenueAlerts(symbol, thresholds);
+
+        res.json({
+            success: true,
+            data: alerts
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue alerts endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to check revenue alerts',
+            details: error.message
+        });
+    }
+});
+
+// Generate comprehensive revenue report
+app.post('/api/revenue/report', authenticateToken, async (req, res) => {
+    try {
+        const { symbols, format = 'json' } = req.body;
+
+        if (!symbols || !Array.isArray(symbols) || symbols.length === 0) {
+            return res.status(400).json({
+                success: false,
+                error: 'Symbols array is required'
+            });
+        }
+
+        const report = await revenueAnalytics.generateRevenueReport(symbols, format);
+
+        if (format === 'csv') {
+            res.setHeader('Content-Type', 'text/csv');
+            res.setHeader('Content-Disposition', `attachment; filename=revenue-report-${Date.now()}.csv`);
+            res.send(report);
+        } else {
+            res.json({
+                success: true,
+                data: report
+            });
+        }
+    } catch (error) {
+        logError(error, req, 'Revenue report endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to generate revenue report',
+            details: error.message
+        });
+    }
+});
+
+// Get revenue trends
+app.get('/api/revenue/trends/:symbol', authenticateToken, async (req, res) => {
+    try {
+        const { symbol } = req.params;
+        const analytics = await revenueAnalytics.getRevenueAnalytics(symbol, {
+            includeForecast: false,
+            includeTrends: true,
+            includeComparison: false
+        });
+
+        res.json({
+            success: true,
+            symbol,
+            trends: analytics.trends,
+            timestamp: analytics.timestamp
+        });
+    } catch (error) {
+        logError(error, req, 'Revenue trends endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch revenue trends',
+            details: error.message
+        });
+    }
+});
+
+// Get industry comparison
+app.get('/api/revenue/industry-comparison/:symbol', authenticateToken, async (req, res) => {
+    try {
+        const { symbol } = req.params;
+        const analytics = await revenueAnalytics.getRevenueAnalytics(symbol, {
+            includeForecast: false,
+            includeTrends: false,
+            includeComparison: true
+        });
+
+        res.json({
+            success: true,
+            symbol,
+            industryComparison: analytics.industryComparison,
+            timestamp: analytics.timestamp
+        });
+    } catch (error) {
+        logError(error, req, 'Industry comparison endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch industry comparison',
+            details: error.message
+        });
+    }
+});
+
+// Public revenue overview endpoint
+app.get('/api/public/revenue/overview', async (req, res) => {
+    try {
+        const symbols = ['AAPL', 'MSFT', 'GOOGL'];
+        const kpis = await revenueAnalytics.getRevenueKPIs(symbols);
+
+        res.json({
+            success: true,
+            data: {
+                symbols,
+                totalRevenue: kpis.metrics.totalRevenue,
+                avgProfitMargin: kpis.metrics.avgProfitMargin.toFixed(2),
+                avgGrowthRate: kpis.metrics.avgGrowthRate.toFixed(2),
+                timestamp: kpis.timestamp
+            }
+        });
+    } catch (error) {
+        logError(error, req, 'Public revenue overview endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch revenue overview',
+            details: error.message
+        });
     }
 });
 
