@@ -78,12 +78,13 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// MongoDB connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard', {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-}).then(() => console.log('MongoDB connected'))
-  .catch(err => console.error('MongoDB connection error:', err));
+// MongoDB connection (optional - handle gracefully if not available)
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard')
+  .then(() => console.log('MongoDB connected'))
+  .catch(err => {
+    console.log('MongoDB not available - authentication features disabled');
+    console.log('Application will continue without database');
+  });
 
 // User schema
 const userSchema = new mongoose.Schema({
@@ -124,10 +125,18 @@ app.use('/api', validateApiVersion);
 app.use('/api', ensureCompatibility);
 app.use('/api', formatResponse);
 
-// Redis client for caching
+// Redis client for caching (optional - handle gracefully if not available)
 const redisClient = createClient();
-redisClient.on('error', (err) => console.log('Redis Client Error', err));
-redisClient.connect();
+redisClient.on('error', (err) => {
+    // Redis is optional - suppress excessive error logs
+    if (!redisClient._errorLogged) {
+        console.log('Redis not available - continuing without caching');
+        redisClient._errorLogged = true;
+    }
+});
+redisClient.connect().catch(() => {
+    console.log('Redis connection failed - application will continue without caching');
+});
 
 // Google Cloud AI Platform
 const predictionServiceClient = new PredictionServiceClient();
