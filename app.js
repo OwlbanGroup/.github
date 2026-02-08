@@ -17,6 +17,7 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const bankingRoutes = require('./routes/banking');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -193,6 +194,44 @@ app.post('/api/auth/login', async (req, res) => {
         res.json({ token });
     } catch (error) {
         res.status(500).json({ error: 'Login failed' });
+    }
+});
+
+// Banking & Financial Services Routes
+app.use('/api/banking', authenticateToken, bankingRoutes);
+
+// Public banking dashboard summary (no auth for dashboard rendering)
+app.get('/api/public/banking/summary', async (req, res) => {
+    try {
+        const bankingRouter = require('./routes/banking');
+        const { Portfolio, FinancialGoal, FinancialAlert, BankingTransaction, StockQuote } = require('./financial-models');
+
+        const [portfolioCount, goalCount, alertCount, transactionCount, recentQuotes] = await Promise.all([
+            Portfolio.countDocuments({ isActive: true }),
+            FinancialGoal.countDocuments({ status: 'active' }),
+            FinancialAlert.countDocuments({ isActive: true }),
+            BankingTransaction.countDocuments(),
+            StockQuote.find().sort({ lastUpdated: -1 }).limit(10)
+        ]);
+
+        res.json({
+            stats: {
+                activePortfolios: portfolioCount,
+                activeGoals: goalCount,
+                activeAlerts: alertCount,
+                totalTransactions: transactionCount
+            },
+            marketSnapshot: recentQuotes.map(q => ({
+                symbol: q.symbol,
+                price: q.price?.current,
+                change: q.price?.change,
+                changePercent: q.price?.changePercent
+            })),
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('Error fetching public banking summary:', error.message);
+        res.status(500).json({ error: 'Failed to fetch banking summary' });
     }
 });
 

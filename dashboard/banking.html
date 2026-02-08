@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Banking & Financial Services | Control Dashboard</title>
+  <link rel="stylesheet" href="banking.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+</head>
+<body>
+  <div class="dashboard-layout">
+
+    <!-- ═══ Sidebar ═══ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <a href="/" class="sidebar-logo">
+          <div class="logo-icon">BX</div>
+          <div>
+            <div class="logo-text">Blackbox Finance</div>
+            <div class="logo-subtitle">Control Dashboard</div>
+          </div>
+        </a>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">Overview</div>
+          <a class="nav-item active" data-section="overview">
+            <span class="nav-item-icon">&#9632;</span> Dashboard
+          </a>
+          <a class="nav-item" data-section="accounts">
+            <span class="nav-item-icon">&#9733;</span> Account Overview
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">Investments</div>
+          <a class="nav-item" data-section="portfolios">
+            <span class="nav-item-icon">&#9650;</span> Portfolios
+          </a>
+          <a class="nav-item" data-section="market">
+            <span class="nav-item-icon">&#9679;</span> Market Watch
+          </a>
+          <a class="nav-item" data-section="screener">
+            <span class="nav-item-icon">&#9670;</span> Stock Screener
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">Banking</div>
+          <a class="nav-item" data-section="transactions">
+            <span class="nav-item-icon">&#8644;</span> Transactions
+          </a>
+          <a class="nav-item" data-section="goals">
+            <span class="nav-item-icon">&#9673;</span> Financial Goals
+          </a>
+          <a class="nav-item" data-section="loans">
+            <span class="nav-item-icon">&#9830;</span> Loan Calculator
+          </a>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-title">Monitoring</div>
+          <a class="nav-item" data-section="alerts">
+            <span class="nav-item-icon">&#9888;</span> Alerts
+            <span class="nav-item-badge" id="alertBadge">0</span>
+          </a>
+          <a class="nav-item" data-section="risk">
+            <span class="nav-item-icon">&#9881;</span> Risk Dashboard
+          </a>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/">Back to Main Dashboard</a>
+        <a href="/nvidia-enhanced.html">NVIDIA Control Panel</a>
+      </div>
+    </aside>
+
+    <!-- ═══ Main Content ═══ -->
+    <div class="main-content">
+
+      <!-- Top Bar -->
+      <div class="top-bar">
+        <div class="top-bar-left">
+          <button class="top-bar-btn" id="menuToggle" style="display:none;">&#9776;</button>
+          <div class="market-ticker" id="marketTicker">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+        <div class="top-bar-right">
+          <div class="connection-status">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="connectionLabel">Connected</span>
+          </div>
+          <button class="top-bar-btn" id="refreshBtn">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Content Area -->
+      <div class="content-area">
+
+        <!-- ═══ OVERVIEW SECTION ═══ -->
+        <div class="section active" id="section-overview">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Banking & Financial Dashboard</h1>
+              <p class="section-subtitle">Real-time overview of your financial services</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-outline btn-sm" onclick="loadDashboardSummary()">Refresh Data</button>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="overviewStats">
+            <div class="stat-card">
+              <div class="stat-label">Total Portfolio Value</div>
+              <div class="stat-value green" id="statTotalValue">$0.00</div>
+              <div class="stat-change positive" id="statValueChange">+0.00%</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Active Portfolios</div>
+              <div class="stat-value blue" id="statPortfolios">0</div>
+              <div class="stat-change" id="statPortfolioInfo">Managed accounts</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Active Goals</div>
+              <div class="stat-value purple" id="statGoals">0</div>
+              <div class="stat-change" id="statGoalProgress">0% avg progress</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Active Alerts</div>
+              <div class="stat-value yellow" id="statAlerts">0</div>
+              <div class="stat-change" id="statAlertInfo">Monitoring</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Portfolio Performance</span>
+                <span class="card-badge">Live</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="overviewPerformanceChart"></canvas>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Asset Allocation</span>
+                <span class="card-badge">Current</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="overviewAllocationChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Recent Transactions</span>
+              </div>
+              <div id="overviewTransactions">
+                <div class="loading-overlay"><span class="loading-spinner"></span> Loading...</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Market News</span>
+              </div>
+              <div id="overviewNews">
+                <div class="loading-overlay"><span class="loading-spinner"></span> Loading...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ ACCOUNT OVERVIEW SECTION ═══ -->
+        <div class="section" id="section-accounts">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Account Overview</h1>
+              <p class="section-subtitle">Consolidated view of all your financial accounts</p>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="accountStats">
+            <div class="stat-card">
+              <div class="stat-label">Total Assets</div>
+              <div class="stat-value green" id="accountTotalAssets">$0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Goals Progress</div>
+              <div class="stat-value blue" id="accountGoalProgress">0%</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Transactions</div>
+              <div class="stat-value purple" id="accountTransactions">0</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Portfolio Summary</span>
+              </div>
+              <div id="accountPortfolioList">
+                <div class="loading-overlay"><span class="loading-spinner"></span> Loading...</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Goals Summary</span>
+              </div>
+              <div id="accountGoalsList">
+                <div class="loading-overlay"><span class="loading-spinner"></span> Loading...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ PORTFOLIOS SECTION ═══ -->
+        <div class="section" id="section-portfolios">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Portfolio Manager</h1>
+              <p class="section-subtitle">Manage and analyze your investment portfolios</p>
+            </div>
+            <button class="btn btn-primary" onclick="showCreatePortfolioForm()">Create Portfolio</button>
+          </div>
+
+          <!-- Create Portfolio Form (hidden by default) -->
+          <div class="card mb-2" id="createPortfolioForm" style="display:none;">
+            <div class="card-header">
+              <span class="card-title">New Portfolio</span>
+              <button class="btn btn-outline btn-sm" onclick="hideCreatePortfolioForm()">Cancel</button>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Portfolio Name</label>
+                <input type="text" class="form-input" id="portfolioName" placeholder="e.g., Growth Portfolio">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Cash Position ($)</label>
+                <input type="number" class="form-input" id="portfolioCash" placeholder="10000" value="10000">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description</label>
+              <input type="text" class="form-input" id="portfolioDesc" placeholder="Portfolio description...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Holdings (JSON array: [{symbol, shares, averageCost, currentPrice}])</label>
+              <textarea class="form-input" id="portfolioHoldings" rows="3" placeholder='[{"symbol":"AAPL","shares":100,"averageCost":150,"currentPrice":175}]'></textarea>
+            </div>
+            <button class="btn btn-success" onclick="createPortfolio()">Create Portfolio</button>
+          </div>
+
+          <div id="portfoliosList">
+            <div class="loading-overlay"><span class="loading-spinner"></span> Loading portfolios...</div>
+          </div>
+        </div>
+
+        <!-- ═══ MARKET WATCH SECTION ═══ -->
+        <div class="section" id="section-market">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Market Watch</h1>
+              <p class="section-subtitle">Real-time market data and news</p>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="loadMarketOverview()">Refresh</button>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Market Quotes</span>
+                <span class="card-badge">Live</span>
+              </div>
+              <table class="data-table" id="marketQuotesTable">
+                <thead>
+                  <tr>
+                    <th>Symbol</th>
+                    <th>Price</th>
+                    <th>Change</th>
+                    <th>Change %</th>
+                    <th>Volume</th>
+                  </tr>
+                </thead>
+                <tbody id="marketQuotesBody">
+                  <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <div class="card mb-2">
+                <div class="card-header">
+                  <span class="card-title">Top Gainers</span>
+                </div>
+                <div id="topGainers">
+                  <div class="loading-overlay"><span class="loading-spinner"></span></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-header">
+                  <span class="card-title">Top Losers</span>
+                </div>
+                <div id="topLosers">
+                  <div class="loading-overlay"><span class="loading-spinner"></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Market News Feed</span>
+            </div>
+            <div id="marketNewsFeed">
+              <div class="loading-overlay"><span class="loading-spinner"></span> Loading news...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ STOCK SCREENER SECTION ═══ -->
+        <div class="section" id="section-screener">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Stock Screener</h1>
+              <p class="section-subtitle">Filter and discover investment opportunities</p>
+            </div>
+          </div>
+
+          <div class="card mb-2">
+            <div class="card-header">
+              <span class="card-title">Screening Criteria</span>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Min Market Cap ($)</label>
+                <input type="number" class="form-input" id="screenerMinCap" placeholder="1000000000">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Max P/E Ratio</label>
+                <input type="number" class="form-input" id="screenerMaxPE" placeholder="30">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Min Dividend Yield (%)</label>
+                <input type="number" class="form-input" id="screenerMinDividend" placeholder="2" step="0.1">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Exchange</label>
+                <select class="form-select" id="screenerExchange">
+                  <option value="">All Exchanges</option>
+                  <option value="NYSE">NYSE</option>
+                  <option value="NASDAQ">NASDAQ</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn btn-primary" onclick="runScreener()">Screen Stocks</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Results</span>
+              <span class="card-badge" id="screenerCount">0</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Company</th>
+                  <th>Price</th>
+                  <th>Change %</th>
+                  <th>Market Cap</th>
+                  <th>P/E</th>
+                  <th>Div Yield</th>
+                </tr>
+              </thead>
+              <tbody id="screenerResults">
+                <tr><td colspan="7" class="text-center text-muted">Set criteria and click Screen</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ═══ TRANSACTIONS SECTION ═══ -->
+        <div class="section" id="section-transactions">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Transaction Center</h1>
+              <p class="section-subtitle">Analyze your spending and income patterns</p>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="loadTransactionAnalytics()">Refresh</button>
+          </div>
+
+          <div class="stats-grid" id="transactionStats">
+            <div class="stat-card">
+              <div class="stat-label">Total Income</div>
+              <div class="stat-value green" id="txTotalIncome">$0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total Expenses</div>
+              <div class="stat-value red" id="txTotalExpenses">$0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Net Cash Flow</div>
+              <div class="stat-value blue" id="txNetCashFlow">$0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Savings Rate</div>
+              <div class="stat-value yellow" id="txSavingsRate">0%</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Spending by Category</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="categoryChart"></canvas>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Monthly Trends</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="monthlyTrendsChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Recent Transactions</span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th>Merchant</th>
+                  <th class="text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody id="transactionTableBody">
+                <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ═══ FINANCIAL GOALS SECTION ═══ -->
+        <div class="section" id="section-goals">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Financial Goals</h1>
+              <p class="section-subtitle">Track progress toward your financial objectives</p>
+            </div>
+            <button class="btn btn-primary" onclick="showCreateGoalForm()">New Goal</button>
+          </div>
+
+          <!-- Create Goal Form -->
+          <div class="card mb-2" id="createGoalForm" style="display:none;">
+            <div class="card-header">
+              <span class="card-title">Create New Goal</span>
+              <button class="btn btn-outline btn-sm" onclick="hideCreateGoalForm()">Cancel</button>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Goal Name</label>
+                <input type="text" class="form-input" id="goalName" placeholder="e.g., Emergency Fund">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Type</label>
+                <select class="form-select" id="goalType">
+                  <option value="savings">Savings</option>
+                  <option value="investment">Investment</option>
+                  <option value="debt_payoff">Debt Payoff</option>
+                  <option value="emergency_fund">Emergency Fund</option>
+                  <option value="retirement">Retirement</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Target Amount ($)</label>
+                <input type="number" class="form-input" id="goalTarget" placeholder="50000">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Current Amount ($)</label>
+                <input type="number" class="form-input" id="goalCurrent" placeholder="0" value="0">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Target Date</label>
+                <input type="date" class="form-input" id="goalDate">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Priority</label>
+                <select class="form-select" id="goalPriority">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn btn-success" onclick="createGoal()">Create Goal</button>
+          </div>
+
+          <div id="goalsList">
+            <div class="loading-overlay"><span class="loading-spinner"></span> Loading goals...</div>
+          </div>
+        </div>
+
+        <!-- ═══ LOAN CALCULATOR SECTION ═══ -->
+        <div class="section" id="section-loans">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Loan Calculator</h1>
+              <p class="section-subtitle">Calculate loan payments and amortization schedules</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Loan Parameters</span>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Loan Amount ($)</label>
+                <input type="number" class="form-input" id="loanPrincipal" placeholder="250000" value="250000">
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Annual Interest Rate (%)</label>
+                  <input type="number" class="form-input" id="loanRate" placeholder="6.5" value="6.5" step="0.1">
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Term (months)</label>
+                  <input type="number" class="form-input" id="loanTerm" placeholder="360" value="360">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Loan Type</label>
+                <select class="form-select" id="loanType">
+                  <option value="fixed">Fixed Rate</option>
+                  <option value="interest_only">Interest Only</option>
+                </select>
+              </div>
+              <button class="btn btn-primary" onclick="calculateLoan()">Calculate</button>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Results</span>
+              </div>
+              <div id="loanResults">
+                <div class="empty-state">
+                  <div class="empty-state-icon">&#9830;</div>
+                  <div class="empty-state-title">Enter loan details</div>
+                  <div class="empty-state-text">Fill in the parameters and click Calculate</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" id="loanChartCard" style="display:none;">
+            <div class="card-header">
+              <span class="card-title">Amortization Schedule</span>
+            </div>
+            <div class="chart-container large">
+              <canvas id="loanAmortizationChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ ALERTS SECTION ═══ -->
+        <div class="section" id="section-alerts">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Financial Alerts</h1>
+              <p class="section-subtitle">Set up and manage price and portfolio alerts</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-outline btn-sm" onclick="evaluateAlerts()">Evaluate Now</button>
+              <button class="btn btn-primary" onclick="showCreateAlertForm()">New Alert</button>
+            </div>
+          </div>
+
+          <!-- Create Alert Form -->
+          <div class="card mb-2" id="createAlertForm" style="display:none;">
+            <div class="card-header">
+              <span class="card-title">Create Alert</span>
+              <button class="btn btn-outline btn-sm" onclick="hideCreateAlertForm()">Cancel</button>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Alert Type</label>
+                <select class="form-select" id="alertType">
+                  <option value="price">Price Alert</option>
+                  <option value="volume">Volume Alert</option>
+                  <option value="portfolio">Portfolio Alert</option>
+                  <option value="news">News Alert</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Symbol</label>
+                <input type="text" class="form-input" id="alertSymbol" placeholder="AAPL">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Condition</label>
+                <select class="form-select" id="alertOperator">
+                  <option value="greater_than">Greater Than</option>
+                  <option value="less_than">Less Than</option>
+                  <option value="crosses_above">Crosses Above</option>
+                  <option value="crosses_below">Crosses Below</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Value</label>
+                <input type="number" class="form-input" id="alertValue" placeholder="200" step="0.01">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Field</label>
+              <select class="form-select" id="alertField">
+                <option value="price">Price</option>
+                <option value="volume">Volume</option>
+                <option value="change_percent">Change %</option>
+                <option value="market_cap">Market Cap</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Message (optional)</label>
+              <input type="text" class="form-input" id="alertMessage" placeholder="Alert message...">
+            </div>
+            <button class="btn btn-success" onclick="createAlert()">Create Alert</button>
+          </div>
+
+          <div id="alertsList">
+            <div class="loading-overlay"><span class="loading-spinner"></span> Loading alerts...</div>
+          </div>
+        </div>
+
+        <!-- ═══ RISK DASHBOARD SECTION ═══ -->
+        <div class="section" id="section-risk">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title">Risk Dashboard</h1>
+              <p class="section-subtitle">Portfolio risk analysis and health metrics</p>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="loadRiskDashboard()">Refresh</button>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Portfolio Beta</div>
+              <div class="stat-value blue" id="riskBeta">--</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Sharpe Ratio</div>
+              <div class="stat-value green" id="riskSharpe">--</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Volatility</div>
+              <div class="stat-value yellow" id="riskVolatility">--</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Max Drawdown</div>
+              <div class="stat-value red" id="riskDrawdown">--</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Risk Score</span>
+              </div>
+              <div class="risk-meter" id="riskMeter">
+                <div class="risk-gauge" style="background: conic-gradient(var(--accent-green) 0deg, var(--accent-yellow) 120deg, var(--accent-red) 240deg, var(--accent-red) 360deg);">
+                  <span class="risk-gauge-value" id="riskScoreValue">--</span>
+                  <span class="risk-gauge-label">Risk Score</span>
+                </div>
+                <div class="risk-metrics-list" id="riskMetricsList">
+                  <div class="risk-metric-row">
+                    <span class="risk-metric-name">Diversification</span>
+                    <span class="risk-metric-value" id="riskDiversification">--</span>
+                  </div>
+                  <div class="risk-metric-row">
+                    <span class="risk-metric-name">Concentration Risk</span>
+                    <span class="risk-metric-value" id="riskConcentration">--</span>
+                  </div>
+                  <div class="risk-metric-row">
+                    <span class="risk-metric-name">Holdings Count</span>
+                    <span class="risk-metric-value" id="riskHoldings">--</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header">
+                <span class="card-title">Risk Distribution</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="riskDistributionChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /content-area -->
+    </div><!-- /main-content -->
+  </div><!-- /dashboard-layout -->
+
+  <script src="banking.js"></script>
+</body>
+</html>
