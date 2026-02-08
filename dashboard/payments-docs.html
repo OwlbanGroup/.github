@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.P. Morgan Payments - Developer Documentation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="payments-docs.css">
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <nav class="top-nav">
+        <div class="nav-container">
+            <div class="nav-left">
+                <a href="/" class="nav-brand">
+                    <span class="brand-logo">J.P. Morgan</span>
+                    <span class="brand-divider"></span>
+                    <span class="brand-sub">Payments</span>
+                </a>
+                <div class="nav-links">
+                    <a href="#products" class="nav-link">Products</a>
+                    <a href="#solutions" class="nav-link">Solutions</a>
+                    <a href="#" class="nav-link nav-link-muted">Coming Soon</a>
+                </div>
+            </div>
+            <div class="nav-right">
+                <a href="#" class="nav-link">Resources</a>
+                <a href="#" class="nav-link">Contact</a>
+                <a href="/" class="nav-btn-outline">Dashboard</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero / Documentation Section -->
+    <section class="hero-section">
+        <div class="hero-container">
+            <div class="hero-content">
+                <h1 class="hero-title">Documentation</h1>
+                <p class="hero-subtitle">Start building now</p>
+                <p class="hero-description">All the guides, explainers and references you need to start building right now.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quick Start Section -->
+    <section class="quickstart-section" id="quickstart">
+        <div class="section-container">
+            <div class="quickstart-grid">
+                <div class="quickstart-left">
+                    <h2 class="section-label">Quick start</h2>
+                    <h3 class="quickstart-title">Retrieve your access token</h3>
+                    <div class="code-block">
+                        <div class="code-header">
+                            <span class="code-lang">Curl</span>
+                            <button class="code-copy-btn" id="copyCodeBtn">Copy</button>
+                        </div>
+                        <pre class="code-content"><code><span class="code-keyword">curl</span>
+ --request POST <span class="code-string">"&lt;Access token URL&gt;"</span>
+ --user <span class="code-string">"&lt;Client ID&gt;:&lt;Client secret&gt;"</span>
+ --data <span class="code-param">grant_type</span>=client_credentials
+ --data <span class="code-param">scope</span>=jpm:payments:sandbox</code></pre>
+                    </div>
+                    <div class="quickstart-links">
+                        <a href="#" class="link-arrow">API references</a>
+                        <a href="#" class="link-arrow">Support</a>
+                    </div>
+                </div>
+                <div class="quickstart-right">
+                    <h2 class="section-label">Featured Guides</h2>
+                    <div class="guides-list" id="guidesContainer">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Products Section -->
+    <section class="products-section" id="products">
+        <div class="section-container">
+            <h2 class="products-heading">Browse Our Products</h2>
+
+            <!-- Filter Bar -->
+            <div class="filter-bar">
+                <div class="filter-tabs">
+                    <button class="filter-tab active" data-filter="all">
+                        <span class="filter-tab-dot"></span>
+                        Highlighted
+                    </button>
+                    <button class="filter-tab" data-filter="all-products">All products</button>
+                </div>
+                <div class="filter-controls">
+                    <div class="search-box">
+                        <input type="text" id="productSearch" placeholder="Search products..." class="search-input">
+                    </div>
+                    <div class="category-filter">
+                        <select id="categorySelect" class="category-select">
+                            <option value="">All Categories</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Products Grid -->
+            <div class="products-grid" id="productsGrid">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div class="empty-state" id="emptyState" style="display: none;">
+                <p class="empty-title">No products found</p>
+                <p class="empty-description">Try adjusting your search or filter criteria.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Solutions Section -->
+    <section class="solutions-section" id="solutions">
+        <div class="section-container">
+            <h2 class="solutions-heading">Not sure where to start?</h2>
+            <p class="solutions-description">Explore our product categories to find the right solution for your business needs.</p>
+            <div class="categories-grid" id="categoriesGrid">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="footer-container">
+            <div class="footer-top">
+                <div class="footer-brand">
+                    <span class="brand-logo">J.P. Morgan</span>
+                    <span class="brand-sub">Payments</span>
+                </div>
+                <div class="footer-links">
+                    <a href="https://developer.payments.jpmorgan.com/" target="_blank" rel="noopener noreferrer">Developer Portal</a>
+                    <a href="https://github.com/jpmorganchase" target="_blank" rel="noopener noreferrer">Open Source</a>
+                    <a href="https://www.jpmorganchase.com/careers#tech-careers" target="_blank" rel="noopener noreferrer">Careers</a>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2026 JPMorgan Chase &amp; Co. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="payments-docs.js"></script>
+</body>
+</html>
