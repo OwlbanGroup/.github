@@ -274,13 +274,15 @@ class PlaidService {
     }
 
     try {
-      const response = await axios.post(`${this.baseUrl}${endpoint}`, data, {
+      const requestData = {
+        client_id: this.clientId,
+        secret: this.secret,
+        ...data
+      };
+
+      const response = await axios.post(`${this.baseUrl}${endpoint}`, requestData, {
         headers: {
           'Content-Type': 'application/json'
-        },
-        auth: {
-          username: this.clientId,
-          password: this.secret
         },
         timeout: financialConfig.errorHandling.timeout
       });
@@ -309,6 +311,26 @@ class PlaidService {
     };
 
     return await this.makeRequest('/link/token/create', data);
+  }
+
+  async createLayerSessionToken(userId, templateId) {
+    const data = {
+      user: { client_user_id: userId },
+      template_id: templateId,
+      client_name: 'AI Dashboard',
+      country_codes: ['US'],
+      language: 'en'
+    };
+
+    return await this.makeRequest('/session/token/create', data);
+  }
+
+  async getUserAccountSession(publicToken) {
+    const data = {
+      public_token: publicToken
+    };
+
+    return await this.makeRequest('/user_account/session/get', data);
   }
 
   async exchangePublicToken(publicToken) {

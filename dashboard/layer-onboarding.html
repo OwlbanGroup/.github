@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plaid Layer Onboarding - AI Dashboard</title>
+    <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            max-width: 500px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .logo h1 {
+            color: #667eea;
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .logo p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e1e4e8;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status-message {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .status-message.info {
+            background: #e3f2fd;
+            color: #1976d2;
+            border: 1px solid #90caf9;
+        }
+
+        .status-message.success {
+            background: #e8f5e9;
+            color: #388e3c;
+            border: 1px solid #81c784;
+        }
+
+        .status-message.error {
+            background: #ffebee;
+            color: #c62828;
+            border: 1px solid #ef9a9a;
+        }
+
+        .metrics {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #e1e4e8;
+        }
+
+        .metrics h3 {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+
+        .metric-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .metric-label {
+            color: #666;
+        }
+
+        .metric-value {
+            color: #333;
+            font-weight: 600;
+        }
+
+        .user-data {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f6f8fa;
+            border-radius: 8px;
+            display: none;
+        }
+
+        .user-data h3 {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+
+        .user-data-item {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .user-data-label {
+            color: #666;
+            font-weight: 600;
+        }
+
+        .user-data-value {
+            color: #333;
+        }
+
+        .help-text {
+            font-size: 12px;
+            color: #666;
+            margin-top: 6px;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 0.8s linear infinite;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">
+            <h1>Layer Onboarding</h1>
+            <p>Powered by Plaid</p>
+        </div>
+
+        <div class="form-group">
+            <label for="phoneNumber">Phone Number</label>
+            <input
+                type="tel"
+                id="phoneNumber"
+                placeholder="+14155550011"
+                pattern="^\+1[0-9]{10}$"
+            >
+            <p class="help-text">Format: +1 followed by 10 digits (US only)</p>
+        </div>
+
+        <div class="form-group" id="dobGroup" style="display: none;">
+            <label for="dateOfBirth">Date of Birth (Optional)</label>
+            <input
+                type="date"
+                id="dateOfBirth"
+                max="2010-01-01"
+            >
+            <p class="help-text">Used for Extended Autofill if phone number is not eligible</p>
+        </div>
+
+        <button class="btn" id="submitBtn" onclick="initializeLayer()">
+            Continue with Plaid
+        </button>
+
+        <div class="status-message" id="statusMessage"></div>
+
+        <div class="user-data" id="userData"></div>
+
+        <div class="metrics">
+            <h3>Layer Metrics</h3>
+            <div class="metric-item">
+                <span class="metric-label">Phone Submissions</span>
+                <span class="metric-value" id="phoneSubmissions">0</span>
+            </div>
+            <div class="metric-item">
+                <span class="metric-label">Layer Ready Events</span>
+                <span class="metric-value" id="layerReadyCount">0</span>
+            </div>
+            <div class="metric-item">
+                <span class="metric-label">Conversions</span>
+                <span class="metric-value" id="conversionCount">0</span>
+            </div>
+            <div class="metric-item">
+                <span class="metric-label">Eligibility Rate</span>
+                <span class="metric-value" id="eligibilityRate">0%</span>
+            </div>
+            <div class="metric-item">
+                <span class="metric-label">Conversion Rate</span>
+                <span class="metric-value" id="conversionRate">0%</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE_URL = window.location.origin;
+        const LAYER_TEMPLATE_ID = 'tmpl_layer_default'; // Replace with your actual template ID
+
+        // Metrics tracking
+        let metrics = {
+            phoneSubmissions: 0,
+            layerReadyCount: 0,
+            layerOpenCount: 0,
+            conversionCount: 0,
+            layerNotAvailable: 0
+        };
+
+        let plaidHandler = null;
+        let authToken = null;
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            checkAuthentication();
+        });
+
+        async function checkAuthentication() {
+            // Check if user is logged in
+            authToken = localStorage.getItem('authToken');
+            if (!authToken) {
+                showStatus('Please log in first', 'error');
+                // Redirect to login after 2 seconds
+                setTimeout(() => {
+                    window.location.href = '/';
+                }, 2000);
+            }
+        }
+
+        async function initializeLayer() {
+            const phoneInput = document.getElementById('phoneNumber');
+            const phoneNumber = phoneInput.value.trim();
+
+            // Validate phone number
+            if (!phoneNumber) {
+                showStatus('Please enter a phone number', 'error');
+                return;
+            }
+
+            if (!phoneNumber.match(/^\+1[0-9]{10}$/)) {
+                showStatus('Invalid phone format. Use +1 followed by 10 digits', 'error');
+                return;
+            }
+
+            try {
+                setButtonLoading(true);
+                showStatus('Creating Layer session...', 'info');
+
+                // Get link token from backend
+                const linkToken = await createLayerSessionToken();
+
+                // Create Plaid handler early for preloading
+                plaidHandler = Plaid.create({
+                    token: linkToken,
+                    onSuccess: handleSuccess,
+                    onExit: handleExit,
+                    onEvent: handleEvent,
+                });
+
+                // Submit phone number
+                metrics.phoneSubmissions++;
+                updateMetrics();
+
+                plaidHandler.submit({ phone_number: phoneNumber });
+                showStatus('Checking Layer eligibility...', 'info');
+
+            } catch (error) {
+                console.error('Error initializing Layer:', error);
+                showStatus('Failed to initialize Layer: ' + error.message, 'error');
+                setButtonLoading(false);
+            }
+        }
+
+        async function createLayerSessionToken() {
+            const response = await fetch(`${API_BASE_URL}/api/financial/layer/session-token`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${authToken}`
+                },
+                body: JSON.stringify({
+                    userId: getUserId(),
+                    templateId: LAYER_TEMPLATE_ID
+                })
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to create session token');
+            }
+
+            const data = await response.json();
+            return data.linkToken;
+        }
+
+        function handleEvent(eventName, metadata) {
+            console.log('Plaid Event:', eventName, metadata);
+
+            switch (eventName) {
+                case 'LAYER_READY':
+                    metrics.layerReadyCount++;
+                    updateMetrics();
+                    showStatus('User is Layer eligible! Opening Plaid...', 'success');
+                    plaidHandler.open();
+                    metrics.layerOpenCount++;
+                    break;
+
+                case 'LAYER_NOT_AVAILABLE':
+                    metrics.layerNotAvailable++;
+                    updateMetrics();
+                    showStatus('Phone number not Layer eligible. Try Extended Autofill?', 'info');
+                    // Show date of birth field for Extended Autofill
+                    document.getElementById('dobGroup').style.display = 'block';
+                    setButtonLoading(false);
+
+                    // Update button to submit DOB
+                    const submitBtn = document.getElementById('submitBtn');
+                    submitBtn.textContent = 'Try Extended Autofill';
+                    submitBtn.onclick = submitDateOfBirth;
+                    break;
+
+                case 'LAYER_AUTOFILL_NOT_AVAILABLE':
+                    showStatus('Extended Autofill not available. Please use standard flow.', 'error');
+                    setButtonLoading(false);
+                    break;
+
+                case 'OPEN':
+                    showStatus('Layer opened successfully', 'info');
+                    break;
+
+                case 'VERIFY_PHONE':
+                    showStatus('Phone number verified successfully', 'success');
+                    break;
+
+                case 'SUBMIT_OTP':
+                    showStatus('OTP submitted', 'info');
+                    break;
+
+                case 'ERROR':
+                    handleError(metadata);
+                    break;
+            }
+        }
+
+        function submitDateOfBirth() {
+            const dobInput = document.getElementById('dateOfBirth');
+            const dateOfBirth = dobInput.value;
+
+            if (!dateOfBirth) {
+                showStatus('Please enter your date of birth', 'error');
+                return;
+            }
+
+            setButtonLoading(true);
+            showStatus('Checking Extended Autofill eligibility...', 'info');
+
+            plaidHandler.submit({ date_of_birth: dateOfBirth });
+        }
+
+        async function handleSuccess(publicToken, metadata) {
+            console.log('Layer Success:', publicToken, metadata);
+            metrics.conversionCount++;
+            updateMetrics();
+
+            showStatus('Layer onboarding completed! Retrieving user data...', 'success');
+
+            try {
+                // Get user account session data
+                const userData = await getUserAccountSession(publicToken);
+                displayUserData(userData);
+                showStatus('User data retrieved successfully!', 'success');
+            } catch (error) {
+                console.error('Error retrieving user data:', error);
+                showStatus('Layer completed but failed to retrieve user data: ' + error.message, 'error');
+            }
+
+            setButtonLoading(false);
+        }
+
+        function handleExit(error, metadata) {
+            console.log('Layer Exit:', error, metadata);
+
+            if (error) {
+                showStatus(`Layer exited with error: ${error.error_message}`, 'error');
+            } else {
+                showStatus('Layer flow exited by user', 'info');
+            }
+
+            setButtonLoading(false);
+        }
+
+        function handleError(metadata) {
+            console.error('Layer Error:', metadata);
+
+            let errorMessage = 'An error occurred';
+
+            if (metadata.error_code === 'INVALID_OTP') {
+                errorMessage = 'Invalid OTP code entered';
+            } else if (metadata.error_code === 'PROFILE_AUTHENTICATION_FAILED') {
+                errorMessage = 'Phone verification failed after 3 attempts';
+            } else if (metadata.error_message) {
+                errorMessage = metadata.error_message;
+            }
+
+            showStatus(errorMessage, 'error');
+            setButtonLoading(false);
+        }
+
+        async function getUserAccountSession(publicToken) {
+            const response = await fetch(`${API_BASE_URL}/api/financial/layer/user-account-session`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ publicToken })
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || 'Failed to retrieve user account session');
+            }
+
+            return await response.json();
+        }
+
+        function displayUserData(data) {
+            const userDataEl = document.getElementById('userData');
+            const user = data.user;
+
+            let html = '<h3>User Profile</h3>';
+
+            if (user.phoneNumber) {
+                html += `<div class="user-data-item"><span class="user-data-label">Phone:</span> <span class="user-data-value">${user.phoneNumber}</span></div>`;
+            }
+
+            if (user.identity) {
+                const identity = user.identity;
+                if (identity.name) {
+                    html += `<div class="user-data-item"><span class="user-data-label">Name:</span> <span class="user-data-value">${identity.name}</span></div>`;
+                }
+                if (identity.email) {
+                    html += `<div class="user-data-item"><span class="user-data-label">Email:</span> <span class="user-data-value">${identity.email}</span></div>`;
+                }
+                if (identity.address) {
+                    html += `<div class="user-data-item"><span class="user-data-label">Address:</span> <span class="user-data-value">${identity.address}</span></div>`;
+                }
+                if (identity.date_of_birth) {
+                    html += `<div class="user-data-item"><span class="user-data-label">DOB:</span> <span class="user-data-value">${identity.date_of_birth}</span></div>`;
+                }
+            }
+
+            if (user.accounts && user.accounts.length > 0) {
+                html += `<div class="user-data-item"><span class="user-data-label">Connected Accounts:</span> <span class="user-data-value">${user.accounts.length}</span></div>`;
+            }
+
+            userDataEl.innerHTML = html;
+            userDataEl.style.display = 'block';
+        }
+
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.textContent = message;
+            statusEl.className = 'status-message ' + type;
+            statusEl.style.display = 'block';
+        }
+
+        function setButtonLoading(loading) {
+            const btn = document.getElementById('submitBtn');
+            btn.disabled = loading;
+
+            if (loading) {
+                const loadingSpan = document.createElement('span');
+                loadingSpan.className = 'loading';
+                btn.appendChild(loadingSpan);
+            } else {
+                const loadingSpan = btn.querySelector('.loading');
+                if (loadingSpan) {
+                    loadingSpan.remove();
+                }
+            }
+        }
+
+        function updateMetrics() {
+            document.getElementById('phoneSubmissions').textContent = metrics.phoneSubmissions;
+            document.getElementById('layerReadyCount').textContent = metrics.layerReadyCount;
+            document.getElementById('conversionCount').textContent = metrics.conversionCount;
+
+            // Calculate rates
+            const eligibilityRate = metrics.phoneSubmissions > 0
+                ? ((metrics.layerReadyCount / metrics.phoneSubmissions) * 100).toFixed(1)
+                : 0;
+
+            const conversionRate = metrics.layerOpenCount > 0
+                ? ((metrics.conversionCount / metrics.layerOpenCount) * 100).toFixed(1)
+                : 0;
+
+            document.getElementById('eligibilityRate').textContent = eligibilityRate + '%';
+            document.getElementById('conversionRate').textContent = conversionRate + '%';
+        }
+
+        function getUserId() {
+            // Get user ID from localStorage or generate a unique one
+            let userId = localStorage.getItem('userId');
+            if (!userId) {
+                userId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                localStorage.setItem('userId', userId);
+            }
+            return userId;
+        }
+    </script>
+</body>
+</html>

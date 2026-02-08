@@ -362,6 +362,104 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Plaid Layer Integration Endpoints
+
+// Endpoint for creating Layer session token
+app.post('/api/financial/layer/session-token', authenticateToken, async (req, res) => {
+    try {
+        const { userId, templateId } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: 'User ID required' });
+        }
+
+        if (!templateId) {
+            return res.status(400).json({ error: 'Template ID required' });
+        }
+
+        const sessionToken = await financialManager.plaid.createLayerSessionToken(userId, templateId);
+        res.json({
+            linkToken: sessionToken.link_token,
+            expiration: sessionToken.expiration,
+            requestId: sessionToken.request_id
+        });
+    } catch (error) {
+        console.error('Error creating Layer session token:', error.message);
+        res.status(500).json({ error: 'Failed to create Layer session token', details: error.message });
+    }
+});
+
+// Endpoint for retrieving user account session data after Layer completion
+app.post('/api/financial/layer/user-account-session', authenticateToken, async (req, res) => {
+    try {
+        const { publicToken } = req.body;
+
+        if (!publicToken) {
+            return res.status(400).json({ error: 'Public token required' });
+        }
+
+        const sessionData = await financialManager.plaid.getUserAccountSession(publicToken);
+
+        res.json({
+            user: {
+                id: sessionData.user_id,
+                phoneNumber: sessionData.phone_number,
+                identity: sessionData.identity || {},
+                accounts: sessionData.accounts || []
+            },
+            items: sessionData.items || [],
+            requestId: sessionData.request_id
+        });
+    } catch (error) {
+        console.error('Error retrieving user account session:', error.message);
+        res.status(500).json({ error: 'Failed to retrieve user account session', details: error.message });
+    }
+});
+
+// Webhook endpoint for Plaid Layer events
+app.post('/api/webhooks/plaid-layer', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, user_id, error } = req.body;
+
+        console.log('Received Plaid Layer webhook:', {
+            type: webhook_type,
+            code: webhook_code,
+            userId: user_id,
+            timestamp: new Date().toISOString()
+        });
+
+        // Handle different webhook types
+        switch (webhook_code) {
+            case 'LAYER_AUTHENTICATION_PASSED':
+                // User has successfully verified their phone number
+                console.log(`User ${user_id} authenticated via Layer`);
+                // Store authentication status in database or trigger follow-up actions
+                break;
+
+            case 'SESSION_FINISHED':
+                // Layer session completed successfully
+                console.log(`Layer session finished for user ${user_id}`);
+                // Process the completed session
+                break;
+
+            case 'ERROR':
+                // Handle webhook errors
+                console.error('Layer webhook error:', error);
+                break;
+
+            default:
+                console.log(`Unhandled webhook code: ${webhook_code}`);
+        }
+
+        // Always respond with 200 to acknowledge receipt
+        res.status(200).json({ received: true });
+    } catch (error) {
+        console.error('Error processing Layer webhook:', error.message);
+        // Still return 200 to prevent retries for processing errors
+        res.status(200).json({ received: true, error: error.message });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {
