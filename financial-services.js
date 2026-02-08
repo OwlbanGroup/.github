@@ -5,7 +5,10 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const {
+  StockQuote, FinancialMetrics, BankingTransaction, MarketNews,
+  CreditLiability, StudentLoanLiability, MortgageLiability
+} = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -299,11 +302,11 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, products = ['transactions', 'accounts', 'liabilities']) {
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
+      products: products,
       country_codes: ['US'],
       language: 'en'
     };
@@ -335,6 +338,14 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async getLiabilities(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/liabilities/get', data);
   }
 }
 
@@ -440,6 +451,165 @@ class FinancialDataManager {
       return data.transactions;
     } catch (error) {
       console.error('Error fetching banking transactions:', error.message);
+      throw error;
+    }
+  }
+
+  async getLiabilities(accessToken, liabilityType = 'all') {
+    try {
+      const data = await this.plaid.getLiabilities(accessToken);
+
+      const result = {
+        accounts: data.accounts || [],
+        credit: [],
+        student: [],
+        mortgage: [],
+        lastUpdated: new Date()
+      };
+
+      // Process credit card liabilities
+      if (data.liabilities && data.liabilities.credit) {
+        result.credit = data.liabilities.credit.map(item => ({
+          accountId: item.account_id,
+          aprs: (item.aprs || []).map(apr => ({
+            aprPercentage: apr.apr_percentage,
+            aprType: apr.apr_type,
+            balanceSubjectToApr: apr.balance_subject_to_apr,
+            interestChargeAmount: apr.interest_charge_amount
+          })),
+          isOverdue: item.is_overdue,
+          lastPaymentAmount: item.last_payment_amount,
+          lastPaymentDate: item.last_payment_date ? new Date(item.last_payment_date) : null,
+          lastStatementIssueDate: item.last_statement_issue_date ? new Date(item.last_statement_issue_date) : null,
+          lastStatementBalance: item.last_statement_balance,
+          minimumPaymentAmount: item.minimum_payment_amount,
+          nextPaymentDueDate: item.next_payment_due_date ? new Date(item.next_payment_due_date) : null
+        }));
+
+        // Persist credit liabilities to database
+        for (const credit of result.credit) {
+          await CreditLiability.findOneAndUpdate(
+            { accountId: credit.accountId },
+            { ...credit, lastUpdated: new Date() },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      // Process student loan liabilities
+      if (data.liabilities && data.liabilities.student) {
+        result.student = data.liabilities.student.map(item => ({
+          accountId: item.account_id,
+          accountNumber: item.account_number,
+          disbursementDates: (item.disbursement_dates || []).map(d => new Date(d)),
+          expectedPayoffDate: item.expected_payoff_date ? new Date(item.expected_payoff_date) : null,
+          guarantor: item.guarantor,
+          interestRatePercentage: item.interest_rate_percentage,
+          isOverdue: item.is_overdue,
+          lastPaymentAmount: item.last_payment_amount,
+          lastPaymentDate: item.last_payment_date ? new Date(item.last_payment_date) : null,
+          lastStatementIssueDate: item.last_statement_issue_date ? new Date(item.last_statement_issue_date) : null,
+          loanName: item.loan_name,
+          loanStatus: item.loan_status ? {
+            endDate: item.loan_status.end_date ? new Date(item.loan_status.end_date) : null,
+            type: item.loan_status.type
+          } : null,
+          minimumPaymentAmount: item.minimum_payment_amount,
+          nextPaymentDueDate: item.next_payment_due_date ? new Date(item.next_payment_due_date) : null,
+          originationDate: item.origination_date ? new Date(item.origination_date) : null,
+          originationPrincipalAmount: item.origination_principal_amount,
+          outstandingInterestAmount: item.outstanding_interest_amount,
+          paymentReferenceNumber: item.payment_reference_number,
+          pslfStatus: item.pslf_status ? {
+            estimatedEligibilityDate: item.pslf_status.estimated_eligibility_date ? new Date(item.pslf_status.estimated_eligibility_date) : null,
+            paymentsMade: item.pslf_status.payments_made,
+            paymentsRemaining: item.pslf_status.payments_remaining
+          } : null,
+          repaymentPlan: item.repayment_plan ? {
+            description: item.repayment_plan.description,
+            type: item.repayment_plan.type
+          } : null,
+          sequenceNumber: item.sequence_number,
+          servicerAddress: item.servicer_address ? {
+            city: item.servicer_address.city,
+            country: item.servicer_address.country,
+            postalCode: item.servicer_address.postal_code,
+            region: item.servicer_address.region,
+            street: item.servicer_address.street
+          } : null,
+          ytdInterestPaid: item.ytd_interest_paid,
+          ytdPrincipalPaid: item.ytd_principal_paid
+        }));
+
+        // Persist student loan liabilities to database
+        for (const loan of result.student) {
+          await StudentLoanLiability.findOneAndUpdate(
+            { accountId: loan.accountId },
+            { ...loan, lastUpdated: new Date() },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      // Process mortgage liabilities
+      if (data.liabilities && data.liabilities.mortgage) {
+        result.mortgage = data.liabilities.mortgage.map(item => ({
+          accountId: item.account_id,
+          accountNumber: item.account_number,
+          currentLateFee: item.current_late_fee,
+          escrowBalance: item.escrow_balance,
+          hasPmi: item.has_pmi,
+          hasPrepaymentPenalty: item.has_prepayment_penalty,
+          interestRate: item.interest_rate ? {
+            percentage: item.interest_rate.percentage,
+            type: item.interest_rate.type
+          } : null,
+          lastPaymentAmount: item.last_payment_amount,
+          lastPaymentDate: item.last_payment_date ? new Date(item.last_payment_date) : null,
+          loanTerm: item.loan_term,
+          loanTypeDescription: item.loan_type_description,
+          maturityDate: item.maturity_date ? new Date(item.maturity_date) : null,
+          nextMonthlyPayment: item.next_monthly_payment,
+          nextPaymentDueDate: item.next_payment_due_date ? new Date(item.next_payment_due_date) : null,
+          originationDate: item.origination_date ? new Date(item.origination_date) : null,
+          originationPrincipalAmount: item.origination_principal_amount,
+          pastDueAmount: item.past_due_amount,
+          propertyAddress: item.property_address ? {
+            city: item.property_address.city,
+            country: item.property_address.country,
+            postalCode: item.property_address.postal_code,
+            region: item.property_address.region,
+            street: item.property_address.street
+          } : null,
+          ytdInterestPaid: item.ytd_interest_paid,
+          ytdPrincipalPaid: item.ytd_principal_paid
+        }));
+
+        // Persist mortgage liabilities to database
+        for (const mortgage of result.mortgage) {
+          await MortgageLiability.findOneAndUpdate(
+            { accountId: mortgage.accountId },
+            { ...mortgage, lastUpdated: new Date() },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      // Filter by type if requested
+      if (liabilityType !== 'all') {
+        const filtered = {
+          accounts: result.accounts,
+          lastUpdated: result.lastUpdated
+        };
+        if (liabilityType === 'credit') filtered.credit = result.credit;
+        else if (liabilityType === 'student') filtered.student = result.student;
+        else if (liabilityType === 'mortgage') filtered.mortgage = result.mortgage;
+        return filtered;
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error fetching liabilities:', error.message);
       throw error;
     }
   }

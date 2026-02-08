@@ -340,6 +340,183 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Credit Card Liability Schema
+const creditLiabilitySchema = new mongoose.Schema({
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  aprs: [{
+    aprPercentage: Number,
+    aprType: {
+      type: String,
+      enum: ['balance_transfer_apr', 'cash_apr', 'purchase_apr', 'special']
+    },
+    balanceSubjectToApr: Number,
+    interestChargeAmount: Number
+  }],
+  isOverdue: {
+    type: Boolean,
+    default: false
+  },
+  lastPaymentAmount: Number,
+  lastPaymentDate: Date,
+  lastStatementIssueDate: Date,
+  lastStatementBalance: Number,
+  minimumPaymentAmount: Number,
+  nextPaymentDueDate: Date,
+  source: {
+    type: String,
+    default: 'plaid'
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Student Loan Liability Schema
+const studentLoanLiabilitySchema = new mongoose.Schema({
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  accountNumber: String,
+  disbursementDates: [Date],
+  expectedPayoffDate: Date,
+  guarantor: String,
+  interestRatePercentage: Number,
+  isOverdue: {
+    type: Boolean,
+    default: false
+  },
+  lastPaymentAmount: Number,
+  lastPaymentDate: Date,
+  lastStatementIssueDate: Date,
+  loanName: String,
+  loanStatus: {
+    endDate: Date,
+    type: {
+      type: String,
+      enum: [
+        'cancelled', 'deferment', 'extended', 'forbearance',
+        'grace', 'in_school', 'not_fully_disbursed', 'other',
+        'paid_in_full', 'refunded', 'repayment', 'transferred'
+      ]
+    }
+  },
+  minimumPaymentAmount: Number,
+  nextPaymentDueDate: Date,
+  originationDate: Date,
+  originationPrincipalAmount: Number,
+  outstandingInterestAmount: Number,
+  paymentReferenceNumber: String,
+  pslfStatus: {
+    estimatedEligibilityDate: Date,
+    paymentsMade: Number,
+    paymentsRemaining: Number
+  },
+  repaymentPlan: {
+    description: String,
+    type: {
+      type: String,
+      enum: [
+        'extended_graduated', 'extended_standard', 'graduated',
+        'income_contingent_repayment', 'income_based_repayment',
+        'income_sensitive_repayment', 'interest_only', 'other',
+        'pay_as_you_earn', 'revised_pay_as_you_earn', 'standard',
+        'saving_on_a_valuable_education'
+      ]
+    }
+  },
+  sequenceNumber: String,
+  servicerAddress: {
+    city: String,
+    country: String,
+    postalCode: String,
+    region: String,
+    street: String
+  },
+  ytdInterestPaid: Number,
+  ytdPrincipalPaid: Number,
+  source: {
+    type: String,
+    default: 'plaid'
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Mortgage Liability Schema
+const mortgageLiabilitySchema = new mongoose.Schema({
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  accountNumber: String,
+  currentLateFee: Number,
+  escrowBalance: Number,
+  hasPmi: {
+    type: Boolean,
+    default: false
+  },
+  hasPrepaymentPenalty: {
+    type: Boolean,
+    default: false
+  },
+  interestRate: {
+    percentage: Number,
+    type: {
+      type: String,
+      enum: ['fixed', 'variable']
+    }
+  },
+  lastPaymentAmount: Number,
+  lastPaymentDate: Date,
+  loanTerm: String,
+  loanTypeDescription: String,
+  maturityDate: Date,
+  nextMonthlyPayment: Number,
+  nextPaymentDueDate: Date,
+  originationDate: Date,
+  originationPrincipalAmount: Number,
+  pastDueAmount: Number,
+  propertyAddress: {
+    city: String,
+    country: String,
+    postalCode: String,
+    region: String,
+    street: String
+  },
+  ytdInterestPaid: Number,
+  ytdPrincipalPaid: Number,
+  source: {
+    type: String,
+    default: 'plaid'
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +542,18 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+creditLiabilitySchema.index({ accountId: 1, lastUpdated: -1 });
+creditLiabilitySchema.index({ userId: 1 });
+creditLiabilitySchema.index({ nextPaymentDueDate: 1 });
+
+studentLoanLiabilitySchema.index({ accountId: 1, lastUpdated: -1 });
+studentLoanLiabilitySchema.index({ userId: 1 });
+studentLoanLiabilitySchema.index({ expectedPayoffDate: 1 });
+
+mortgageLiabilitySchema.index({ accountId: 1, lastUpdated: -1 });
+mortgageLiabilitySchema.index({ userId: 1 });
+mortgageLiabilitySchema.index({ maturityDate: 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +562,9 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const CreditLiability = mongoose.model('CreditLiability', creditLiabilitySchema);
+const StudentLoanLiability = mongoose.model('StudentLoanLiability', studentLoanLiabilitySchema);
+const MortgageLiability = mongoose.model('MortgageLiability', mortgageLiabilitySchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +573,8 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  CreditLiability,
+  StudentLoanLiability,
+  MortgageLiability
 };

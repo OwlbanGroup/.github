@@ -334,7 +334,7 @@ app.post('/api/financial/banking/link-token', authenticateToken, async (req, res
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        const linkToken = await financialManager.plaid.createLinkToken(userId, ['transactions', 'accounts', 'liabilities']);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +359,182 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Liabilities Endpoints
+
+// Get all liabilities (credit, student loans, mortgages)
+app.get('/api/financial/liabilities', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const liabilities = await financialManager.getLiabilities(accessToken);
+
+        // Build summary
+        const summary = {
+            totalCreditCards: liabilities.credit ? liabilities.credit.length : 0,
+            totalStudentLoans: liabilities.student ? liabilities.student.length : 0,
+            totalMortgages: liabilities.mortgage ? liabilities.mortgage.length : 0,
+            totalAccounts: (liabilities.credit || []).length + (liabilities.student || []).length + (liabilities.mortgage || []).length,
+            overdueAccounts: [
+                ...(liabilities.credit || []).filter(c => c.isOverdue),
+                ...(liabilities.student || []).filter(s => s.isOverdue)
+            ].length,
+            totalStudentLoanPrincipal: (liabilities.student || []).reduce(
+                (sum, loan) => sum + (loan.originationPrincipalAmount || 0), 0
+            ),
+            totalMortgagePrincipal: (liabilities.mortgage || []).reduce(
+                (sum, m) => sum + (m.originationPrincipalAmount || 0), 0
+            )
+        };
+
+        res.json({
+            liabilities: {
+                credit: liabilities.credit || [],
+                student: liabilities.student || [],
+                mortgage: liabilities.mortgage || []
+            },
+            accounts: liabilities.accounts || [],
+            summary,
+            lastUpdated: liabilities.lastUpdated
+        });
+    } catch (error) {
+        console.error('Error fetching liabilities:', error.message);
+        res.status(500).json({ error: 'Failed to fetch liabilities', details: error.message });
+    }
+});
+
+// Get credit card liabilities only
+app.get('/api/financial/liabilities/credit', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const liabilities = await financialManager.getLiabilities(accessToken, 'credit');
+
+        const summary = {
+            totalAccounts: (liabilities.credit || []).length,
+            overdueAccounts: (liabilities.credit || []).filter(c => c.isOverdue).length,
+            totalLastStatementBalance: (liabilities.credit || []).reduce(
+                (sum, c) => sum + (c.lastStatementBalance || 0), 0
+            ),
+            totalMinimumPayment: (liabilities.credit || []).reduce(
+                (sum, c) => sum + (c.minimumPaymentAmount || 0), 0
+            )
+        };
+
+        res.json({
+            credit: liabilities.credit || [],
+            accounts: liabilities.accounts || [],
+            summary,
+            lastUpdated: liabilities.lastUpdated
+        });
+    } catch (error) {
+        console.error('Error fetching credit liabilities:', error.message);
+        res.status(500).json({ error: 'Failed to fetch credit liabilities', details: error.message });
+    }
+});
+
+// Get student loan liabilities only
+app.get('/api/financial/liabilities/student', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const liabilities = await financialManager.getLiabilities(accessToken, 'student');
+
+        const loans = liabilities.student || [];
+        const summary = {
+            totalLoans: loans.length,
+            overdueLoans: loans.filter(l => l.isOverdue).length,
+            totalOriginationPrincipal: loans.reduce(
+                (sum, l) => sum + (l.originationPrincipalAmount || 0), 0
+            ),
+            totalOutstandingInterest: loans.reduce(
+                (sum, l) => sum + (l.outstandingInterestAmount || 0), 0
+            ),
+            totalMinimumPayment: loans.reduce(
+                (sum, l) => sum + (l.minimumPaymentAmount || 0), 0
+            ),
+            totalYtdInterestPaid: loans.reduce(
+                (sum, l) => sum + (l.ytdInterestPaid || 0), 0
+            ),
+            totalYtdPrincipalPaid: loans.reduce(
+                (sum, l) => sum + (l.ytdPrincipalPaid || 0), 0
+            ),
+            weightedAvgInterestRate: loans.length > 0
+                ? loans.reduce((sum, l) => sum + (l.interestRatePercentage || 0), 0) / loans.length
+                : 0
+        };
+
+        res.json({
+            student: loans,
+            accounts: liabilities.accounts || [],
+            summary,
+            lastUpdated: liabilities.lastUpdated
+        });
+    } catch (error) {
+        console.error('Error fetching student loan liabilities:', error.message);
+        res.status(500).json({ error: 'Failed to fetch student loan liabilities', details: error.message });
+    }
+});
+
+// Get mortgage liabilities only
+app.get('/api/financial/liabilities/mortgage', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const liabilities = await financialManager.getLiabilities(accessToken, 'mortgage');
+
+        const mortgages = liabilities.mortgage || [];
+        const summary = {
+            totalMortgages: mortgages.length,
+            totalOriginationPrincipal: mortgages.reduce(
+                (sum, m) => sum + (m.originationPrincipalAmount || 0), 0
+            ),
+            totalPastDue: mortgages.reduce(
+                (sum, m) => sum + (m.pastDueAmount || 0), 0
+            ),
+            totalNextMonthlyPayment: mortgages.reduce(
+                (sum, m) => sum + (m.nextMonthlyPayment || 0), 0
+            ),
+            totalEscrowBalance: mortgages.reduce(
+                (sum, m) => sum + (m.escrowBalance || 0), 0
+            ),
+            totalYtdInterestPaid: mortgages.reduce(
+                (sum, m) => sum + (m.ytdInterestPaid || 0), 0
+            ),
+            totalYtdPrincipalPaid: mortgages.reduce(
+                (sum, m) => sum + (m.ytdPrincipalPaid || 0), 0
+            ),
+            mortgagesWithPmi: mortgages.filter(m => m.hasPmi).length,
+            mortgagesWithPrepaymentPenalty: mortgages.filter(m => m.hasPrepaymentPenalty).length
+        };
+
+        res.json({
+            mortgage: mortgages,
+            accounts: liabilities.accounts || [],
+            summary,
+            lastUpdated: liabilities.lastUpdated
+        });
+    } catch (error) {
+        console.error('Error fetching mortgage liabilities:', error.message);
+        res.status(500).json({ error: 'Failed to fetch mortgage liabilities', details: error.message });
     }
 });
 

@@ -399,6 +399,143 @@ Authorization: Bearer <token>
 }
 ```
 
+### Liabilities - All Types
+```http
+GET /api/financial/liabilities?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "liabilities": {
+    "credit": [
+      {
+        "accountId": "dVzbVMLjrxTnLjX4G66XUp5GLklm4oiZy88yK",
+        "aprs": [
+          {
+            "aprPercentage": 15.24,
+            "aprType": "balance_transfer_apr",
+            "balanceSubjectToApr": 1562.32,
+            "interestChargeAmount": 130.22
+          }
+        ],
+        "isOverdue": false,
+        "lastPaymentAmount": 168.25,
+        "lastPaymentDate": "2019-05-22T00:00:00.000Z",
+        "lastStatementIssueDate": "2019-05-28T00:00:00.000Z",
+        "lastStatementBalance": 1708.77,
+        "minimumPaymentAmount": 20,
+        "nextPaymentDueDate": "2020-05-28T00:00:00.000Z"
+      }
+    ],
+    "student": [
+      {
+        "accountId": "Pp1Vpkl9w8sajvK6oEEKtr7vZxBnGpf7LxxLE",
+        "accountNumber": "4277075694",
+        "interestRatePercentage": 5.25,
+        "isOverdue": false,
+        "loanName": "Consolidation",
+        "originationPrincipalAmount": 25000,
+        "outstandingInterestAmount": 6227.36
+      }
+    ],
+    "mortgage": [
+      {
+        "accountId": "BxBXxLj1m4HMXBm9WZJyUg9XLd4rKEhw8Pb1J",
+        "accountNumber": "3120194154",
+        "interestRate": { "percentage": 3.99, "type": "fixed" },
+        "loanTerm": "30 year",
+        "originationPrincipalAmount": 425000
+      }
+    ]
+  },
+  "accounts": [],
+  "summary": {
+    "totalCreditCards": 1,
+    "totalStudentLoans": 1,
+    "totalMortgages": 1,
+    "totalAccounts": 3,
+    "overdueAccounts": 0,
+    "totalStudentLoanPrincipal": 25000,
+    "totalMortgagePrincipal": 425000
+  },
+  "lastUpdated": "2026-02-08T00:00:00.000Z"
+}
+```
+
+### Liabilities - Credit Cards Only
+```http
+GET /api/financial/liabilities/credit?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "credit": [...],
+  "accounts": [],
+  "summary": {
+    "totalAccounts": 1,
+    "overdueAccounts": 0,
+    "totalLastStatementBalance": 1708.77,
+    "totalMinimumPayment": 20
+  },
+  "lastUpdated": "2026-02-08T00:00:00.000Z"
+}
+```
+
+### Liabilities - Student Loans Only
+```http
+GET /api/financial/liabilities/student?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "student": [...],
+  "accounts": [],
+  "summary": {
+    "totalLoans": 1,
+    "overdueLoans": 0,
+    "totalOriginationPrincipal": 25000,
+    "totalOutstandingInterest": 6227.36,
+    "totalMinimumPayment": 25,
+    "totalYtdInterestPaid": 280.55,
+    "totalYtdPrincipalPaid": 271.65,
+    "weightedAvgInterestRate": 5.25
+  },
+  "lastUpdated": "2026-02-08T00:00:00.000Z"
+}
+```
+
+### Liabilities - Mortgages Only
+```http
+GET /api/financial/liabilities/mortgage?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "mortgage": [...],
+  "accounts": [],
+  "summary": {
+    "totalMortgages": 1,
+    "totalOriginationPrincipal": 425000,
+    "totalPastDue": 2304,
+    "totalNextMonthlyPayment": 3141.54,
+    "totalEscrowBalance": 3141.54,
+    "totalYtdInterestPaid": 12300.4,
+    "totalYtdPrincipalPaid": 12340.5,
+    "mortgagesWithPmi": 1,
+    "mortgagesWithPrepaymentPenalty": 1
+  },
+  "lastUpdated": "2026-02-08T00:00:00.000Z"
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

@@ -41,6 +41,15 @@ const validationRules = {
     modelId: { required: true, type: 'string' },
     instanceType: { required: true, type: 'string' },
     name: { required: true, type: 'string' }
+  },
+  liabilities: {
+    accessToken: { required: true, type: 'string', minLength: 1 }
+  },
+  linkToken: {
+    userId: { required: true, type: 'string', minLength: 1 }
+  },
+  exchangeToken: {
+    publicToken: { required: true, type: 'string', minLength: 1 }
   }
 };
 
