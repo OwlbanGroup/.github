@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agents Marketplace - Owlban Group Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="agents.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="agents-nav">
+        <div class="nav-inner">
+            <a href="index.html" class="nav-brand">Owlban Group</a>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link">Dashboard</a>
+                <a href="agents.html" class="nav-link active">AI Agents</a>
+                <a href="nvidia-enhanced.html" class="nav-link">NVIDIA</a>
+            </div>
+            <button class="dark-mode-toggle" id="darkModeToggle" aria-label="Toggle dark mode">
+                <span class="toggle-icon">&#9790;</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <header class="agents-hero">
+        <div class="hero-content">
+            <h1 class="hero-title">Deploy AI Agents<br><span class="hero-highlight">That Get Work Done</span></h1>
+            <p class="hero-subtitle">Discover and deploy specialized AI agents for project management, content analysis, research, development, and more.</p>
+            <div class="hero-stats">
+                <div class="stat-item">
+                    <span class="stat-number" id="totalAgents">18</span>
+                    <span class="stat-label">AI Agents</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number" id="totalCategories">8</span>
+                    <span class="stat-label">Categories</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number">24/7</span>
+                    <span class="stat-label">Available</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Search & Filter Bar -->
+    <div class="search-section">
+        <div class="search-container">
+            <div class="search-bar">
+                <span class="search-icon">&#128269;</span>
+                <input type="text" id="agentSearch" placeholder="Search AI Agents..." autocomplete="off">
+                <span class="search-count" id="searchCount"></span>
+            </div>
+            <div class="category-filters" id="categoryFilters">
+                <button class="category-btn active" data-category="All">All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Featured Label -->
+    <div class="section-header">
+        <div class="section-inner">
+            <h2 class="section-title">Featured <span class="featured-count" id="featuredCount">(18)</span></h2>
+        </div>
+    </div>
+
+    <!-- Agents Grid -->
+    <main class="agents-main">
+        <div class="agents-grid" id="agentsGrid">
+            <!-- Agent cards will be rendered by JS -->
+        </div>
+        <div class="no-results" id="noResults" style="display:none;">
+            <div class="no-results-content">
+                <span class="no-results-icon">&#128270;</span>
+                <h3>No agents found</h3>
+                <p>Try adjusting your search or filter criteria.</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Agent Detail Modal -->
+    <div class="modal-overlay" id="agentModal">
+        <div class="modal-container">
+            <div class="modal-header">
+                <div class="modal-agent-info">
+                    <span class="modal-category-tag" id="modalCategory"></span>
+                    <h2 class="modal-title" id="modalTitle"></h2>
+                </div>
+                <button class="modal-close" id="modalClose" aria-label="Close modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-description" id="modalDescription"></p>
+                <div class="modal-capabilities">
+                    <h3>Capabilities</h3>
+                    <ul class="capabilities-list" id="modalCapabilities"></ul>
+                </div>
+                <div class="modal-demo">
+                    <h3>Try It Out</h3>
+                    <form id="agentDemoForm" class="demo-form">
+                        <div class="demo-input-wrapper" id="demoInputWrapper">
+                            <!-- Input will be dynamically created -->
+                        </div>
+                        <button type="submit" class="demo-submit" id="demoSubmit">
+                            <span class="btn-text">Run Agent</span>
+                            <span class="btn-loader" style="display:none;">Processing...</span>
+                        </button>
+                    </form>
+                    <div class="demo-output" id="demoOutput">
+                        <div class="output-placeholder">Agent output will appear here...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="agents-footer">
+        <p>Owlban Group Dashboard &mdash; AI Agents Marketplace &copy; 2026</p>
+    </footer>
+
+    <script src="agents.js"></script>
+</body>
+</html>
