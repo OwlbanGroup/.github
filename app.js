@@ -92,6 +92,19 @@ const userSchema = new mongoose.Schema({
 });
 const User = mongoose.model('User', userSchema);
 
+// Product schema for JPMorgan payment products
+const productSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    description: { type: String, required: true },
+    category: { type: String, default: 'Payment Solutions' },
+    docsUrl: { type: String, default: '' },
+    apiRefUrl: { type: String, default: '' },
+    features: [{ type: String }],
+    createdAt: { type: Date, default: Date.now },
+    updatedAt: { type: Date, default: Date.now }
+});
+const Product = mongoose.model('Product', productSchema);
+
 function findAvailablePort(startPort) {
     return new Promise((resolve, reject) => {
         const server = net.createServer();
@@ -947,6 +960,164 @@ app.post('/api/ai/fine-tune', authenticateToken, express.json(), async (req, res
         });
     } catch (error) {
         res.status(500).json({ error: 'Fine-tuning failed' });
+    }
+});
+
+// Product Management Endpoints
+
+// Get all products with pagination and filtering
+app.get('/api/products', authenticateToken, async (req, res) => {
+    try {
+        const { page = 1, limit = 10, search = '', category = '' } = req.query;
+        const query = {};
+
+        if (search) {
+            query.$or = [
+                { name: { $regex: search, $options: 'i' } },
+                { description: { $regex: search, $options: 'i' } }
+            ];
+        }
+
+        if (category) {
+            query.category = category;
+        }
+
+        const skip = (parseInt(page) - 1) * parseInt(limit);
+        const products = await Product.find(query)
+            .skip(skip)
+            .limit(parseInt(limit))
+            .sort({ createdAt: -1 });
+
+        const total = await Product.countDocuments(query);
+
+        res.json({
+            products,
+            pagination: {
+                total,
+                page: parseInt(page),
+                limit: parseInt(limit),
+                totalPages: Math.ceil(total / parseInt(limit))
+            }
+        });
+    } catch (error) {
+        logError(error, req, 'Get products endpoint');
+        res.status(500).json({ error: 'Failed to fetch products', details: error.message });
+    }
+});
+
+// Get single product by ID
+app.get('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findById(req.params.id);
+        if (!product) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+        res.json(product);
+    } catch (error) {
+        logError(error, req, 'Get product by ID endpoint');
+        res.status(500).json({ error: 'Failed to fetch product', details: error.message });
+    }
+});
+
+// Create new product
+app.post('/api/products', authenticateToken, async (req, res) => {
+    try {
+        const { name, description, category, docsUrl, apiRefUrl, features } = req.body;
+
+        if (!name || !description) {
+            return res.status(400).json({ error: 'Name and description are required' });
+        }
+
+        const product = new Product({
+            name,
+            description,
+            category: category || 'Payment Solutions',
+            docsUrl: docsUrl || '',
+            apiRefUrl: apiRefUrl || '',
+            features: features || []
+        });
+
+        await product.save();
+        res.status(201).json(product);
+    } catch (error) {
+        logError(error, req, 'Create product endpoint');
+        res.status(500).json({ error: 'Failed to create product', details: error.message });
+    }
+});
+
+// Update product
+app.put('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const { name, description, category, docsUrl, apiRefUrl, features } = req.body;
+
+        const product = await Product.findByIdAndUpdate(
+            req.params.id,
+            {
+                name,
+                description,
+                category,
+                docsUrl,
+                apiRefUrl,
+                features,
+                updatedAt: Date.now()
+            },
+            { new: true, runValidators: true }
+        );
+
+        if (!product) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+
+        res.json(product);
+    } catch (error) {
+        logError(error, req, 'Update product endpoint');
+        res.status(500).json({ error: 'Failed to update product', details: error.message });
+    }
+});
+
+// Delete product
+app.delete('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findByIdAndDelete(req.params.id);
+
+        if (!product) {
+            return res.status(404).json({ error: 'Product not found' });
+        }
+
+        res.json({ message: 'Product deleted successfully', product });
+    } catch (error) {
+        logError(error, req, 'Delete product endpoint');
+        res.status(500).json({ error: 'Failed to delete product', details: error.message });
+    }
+});
+
+// Seed products endpoint (for initial setup)
+app.post('/api/products/seed', authenticateToken, async (req, res) => {
+    try {
+        const existingCount = await Product.countDocuments();
+        if (existingCount > 0) {
+            return res.status(400).json({
+                error: 'Products already exist',
+                count: existingCount,
+                message: 'Delete existing products first or use bulk create endpoint'
+            });
+        }
+
+        const productsData = req.body.products || [];
+
+        if (productsData.length === 0) {
+            return res.status(400).json({ error: 'No products data provided' });
+        }
+
+        const products = await Product.insertMany(productsData);
+        res.status(201).json({
+            message: `Successfully seeded ${products.length} products`,
+            count: products.length,
+            products
+        });
+    } catch (error) {
+        logError(error, req, 'Seed products endpoint');
+        res.status(500).json({ error: 'Failed to seed products', details: error.message });
     }
 });
 
