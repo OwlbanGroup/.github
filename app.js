@@ -23,6 +23,8 @@ const {
   formatResponse,
   getVersionInfo
 } = require('./middleware/apiVersioning');
+const productSolutionsRouter = require('./product-solutions/routes');
+const { seedProductSolutions } = require('./product-solutions/services');
 
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
@@ -198,6 +200,9 @@ app.post('/api/auth/login', async (req, res) => {
 
 // Serve static files from the dashboard directory
 app.use(express.static('dashboard'));
+
+// Product Solutions Routes (public endpoints don't require auth, protected ones do)
+app.use('/api', productSolutionsRouter);
 
 // Public endpoints for testing (no authentication required)
 app.get('/health', (req, res) => {
@@ -1192,12 +1197,18 @@ async function startServer() {
             console.log(`Port ${port} in use, using ${finalPort} instead`);
         }
 
-        server.listen(finalPort, () => {
+        // Seed product solutions data
+    seedProductSolutions().catch(err => {
+      console.warn('⚠️ Product solutions seeding skipped:', err.message);
+    });
+
+    server.listen(finalPort, () => {
             console.log(`✅ AI Dashboard Server running at http://localhost:${finalPort}`);
             console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
             console.log(`🔗 WebSocket server enabled for real-time features`);
             console.log(`📈 Financial data integration active`);
             console.log(`🤖 AI services: OpenAI, Hugging Face, Google Cloud, Azure, AWS, NVIDIA`);
+            console.log(`📦 Product Solutions API active`);
             console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
         });
 
