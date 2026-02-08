@@ -79,7 +79,12 @@ const validateInput = (data, rules) => {
     }
 
     // Type validation
-    if (rule.type && typeof value !== rule.type) {
+    if (rule.type === 'array') {
+      if (!Array.isArray(value)) {
+        errors.push(`${field} must be an array`);
+        continue;
+      }
+    } else if (rule.type && typeof value !== rule.type) {
       errors.push(`${field} must be of type ${rule.type}`);
       continue;
     }
@@ -94,17 +99,13 @@ const validateInput = (data, rules) => {
       }
     }
 
-    // Array validations
-    if (rule.type === 'array') {
-      if (!Array.isArray(value)) {
-        errors.push(`${field} must be an array`);
-      } else {
-        if (rule.minLength && value.length < rule.minLength) {
-          errors.push(`${field} must contain at least ${rule.minLength} items`);
-        }
-        if (rule.maxLength && value.length > rule.maxLength) {
-          errors.push(`${field} must not contain more than ${rule.maxLength} items`);
-        }
+    // Array validations (Array.isArray check already done above)
+    if (rule.type === 'array' && Array.isArray(value)) {
+      if (rule.minLength && value.length < rule.minLength) {
+        errors.push(`${field} must contain at least ${rule.minLength} items`);
+      }
+      if (rule.maxLength && value.length > rule.maxLength) {
+        errors.push(`${field} must not contain more than ${rule.maxLength} items`);
       }
     }
 
@@ -130,21 +131,17 @@ const validateRequest = (rulesName) => {
       return res.status(500).json({ error: 'Validation rules not found' });
     }
 
-    // Validate body data
-    const bodyErrors = validateInput(req.body, rules);
+    // Determine the primary data source based on HTTP method
+    const dataSource = ['POST', 'PUT', 'PATCH'].includes(req.method)
+      ? req.body
+      : { ...req.query, ...req.params };
 
-    // Validate query parameters
-    const queryErrors = validateInput(req.query, rules);
+    const errors = validateInput(dataSource, rules);
 
-    // Validate route parameters
-    const paramsErrors = validateInput(req.params, rules);
-
-    const allErrors = [...bodyErrors, ...queryErrors, ...paramsErrors];
-
-    if (allErrors.length > 0) {
+    if (errors.length > 0) {
       return res.status(400).json({
         error: 'Validation failed',
-        details: allErrors
+        details: errors
       });
     }
 
