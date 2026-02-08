@@ -41,6 +41,23 @@ const validationRules = {
     modelId: { required: true, type: 'string' },
     instanceType: { required: true, type: 'string' },
     name: { required: true, type: 'string' }
+  },
+  signalEvaluate: {
+    accessToken: { required: true, type: 'string' },
+    accountId: { required: true, type: 'string' },
+    amount: { required: true, type: 'number' },
+    clientTransactionId: { required: true, type: 'string', minLength: 1, maxLength: 36 }
+  },
+  signalDecision: {
+    clientTransactionId: { required: true, type: 'string', minLength: 1, maxLength: 36 },
+    initiated: { required: true, type: 'boolean' }
+  },
+  signalReturn: {
+    clientTransactionId: { required: true, type: 'string', minLength: 1, maxLength: 36 },
+    returnCode: { required: true, type: 'string', minLength: 1, maxLength: 10 }
+  },
+  linkToken: {
+    userId: { required: true, type: 'string', minLength: 1, maxLength: 100 }
   }
 };
 

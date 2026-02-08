@@ -328,13 +328,18 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
 // Endpoint for Plaid Link token creation
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {
-        const { userId } = req.body;
+        const { userId, products, countryCodes, language } = req.body;
 
         if (!userId) {
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        const options = {};
+        if (products && Array.isArray(products)) options.products = products;
+        if (countryCodes && Array.isArray(countryCodes)) options.countryCodes = countryCodes;
+        if (language) options.language = language;
+
+        const linkToken = await financialManager.plaid.createLinkToken(userId, options);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +364,114 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Endpoint for real-time account balance (Plaid Balance)
+// Uses /accounts/balance/get — for PFM, treasury, and non-US use cases
+// Note: Higher latency than cached endpoints (p50 ~3s, p95 ~11s)
+app.get('/api/financial/banking/balance', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, accountIds } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const parsedAccountIds = accountIds ? accountIds.split(',').map(id => id.trim()) : null;
+
+        const balanceData = await financialManager.getAccountBalance(accessToken, parsedAccountIds);
+        res.json(balanceData);
+    } catch (error) {
+        console.error('Error fetching account balance:', error.message);
+        res.status(500).json({ error: 'Failed to fetch account balance', details: error.message });
+    }
+});
+
+// Endpoint for ACH transaction risk evaluation (Plaid Signal)
+// Uses /signal/evaluate — recommended for ACH risk assessment
+// Returns balance + recommended action (APPROVE/REVIEW/DECLINE) based on Signal Rules
+app.post('/api/financial/banking/signal/evaluate', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, accountId, amount, clientTransactionId, userPresent, clientUserId, isRecurring, defaultPaymentMethod } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+        if (!accountId) {
+            return res.status(400).json({ error: 'Account ID required' });
+        }
+        if (amount === undefined || amount === null) {
+            return res.status(400).json({ error: 'Transaction amount required' });
+        }
+        if (!clientTransactionId) {
+            return res.status(400).json({ error: 'Client transaction ID required' });
+        }
+
+        const options = {};
+        if (userPresent !== undefined) options.userPresent = userPresent;
+        if (clientUserId) options.clientUserId = clientUserId;
+        if (isRecurring !== undefined) options.isRecurring = isRecurring;
+        if (defaultPaymentMethod) options.defaultPaymentMethod = defaultPaymentMethod;
+
+        const evaluation = await financialManager.evaluateACHTransaction(
+            accessToken,
+            accountId,
+            amount,
+            clientTransactionId,
+            options
+        );
+
+        res.json(evaluation);
+    } catch (error) {
+        console.error('Error evaluating ACH transaction:', error.message);
+        res.status(500).json({ error: 'Failed to evaluate ACH transaction', details: error.message });
+    }
+});
+
+// Endpoint for reporting ACH decision to Plaid (Signal)
+// Uses /signal/decision/report — call after every ACH decision
+app.post('/api/financial/banking/signal/decision', authenticateToken, async (req, res) => {
+    try {
+        const { clientTransactionId, initiated, amountInstantlyAvailable, daysFundsOnHold } = req.body;
+
+        if (!clientTransactionId) {
+            return res.status(400).json({ error: 'Client transaction ID required' });
+        }
+        if (initiated === undefined || initiated === null) {
+            return res.status(400).json({ error: 'Initiated flag required (true/false)' });
+        }
+
+        const options = {};
+        if (amountInstantlyAvailable !== undefined) options.amountInstantlyAvailable = amountInstantlyAvailable;
+        if (daysFundsOnHold !== undefined) options.daysFundsOnHold = daysFundsOnHold;
+
+        const result = await financialManager.reportACHDecision(clientTransactionId, initiated, options);
+        res.json({ success: true, requestId: result.request_id });
+    } catch (error) {
+        console.error('Error reporting ACH decision:', error.message);
+        res.status(500).json({ error: 'Failed to report ACH decision', details: error.message });
+    }
+});
+
+// Endpoint for reporting ACH return to Plaid (Signal)
+// Uses /signal/return/report — call when an ACH return occurs
+app.post('/api/financial/banking/signal/return', authenticateToken, async (req, res) => {
+    try {
+        const { clientTransactionId, returnCode } = req.body;
+
+        if (!clientTransactionId) {
+            return res.status(400).json({ error: 'Client transaction ID required' });
+        }
+        if (!returnCode) {
+            return res.status(400).json({ error: 'Return code required' });
+        }
+
+        const result = await financialManager.reportACHReturn(clientTransactionId, returnCode);
+        res.json({ success: true, requestId: result.request_id });
+    } catch (error) {
+        console.error('Error reporting ACH return:', error.message);
+        res.status(500).json({ error: 'Failed to report ACH return', details: error.message });
     }
 });
 

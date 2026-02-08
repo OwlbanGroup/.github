@@ -5,7 +5,7 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews, BalanceSnapshot } = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -299,13 +299,22 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, options = {}) {
+    const {
+      products = ['transactions', 'accounts'],
+      countryCodes = ['US'],
+      language = 'en'
+    } = options;
+
+    // Per Plaid docs: do not include 'balance' in the products array
+    const filteredProducts = products.filter(p => p !== 'balance');
+
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
-      country_codes: ['US'],
-      language: 'en'
+      products: filteredProducts,
+      country_codes: countryCodes,
+      language
     };
 
     return await this.makeRequest('/link/token/create', data);
@@ -335,6 +344,85 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  /**
+   * Retrieve real-time balance data for one or more accounts.
+   * Uses /accounts/balance/get — recommended for PFM, treasury, and non-US use cases.
+   * Note: Higher latency than cached endpoints (p50 ~3s, p95 ~11s).
+   */
+  async getBalance(accessToken, accountIds = null) {
+    const data = {
+      access_token: accessToken
+    };
+
+    if (accountIds && Array.isArray(accountIds) && accountIds.length > 0) {
+      data.options = { account_ids: accountIds };
+    }
+
+    return await this.makeRequest('/accounts/balance/get', data);
+  }
+
+  /**
+   * Evaluate ACH transaction risk using Plaid Signal with real-time balance.
+   * Uses /signal/evaluate — recommended for ACH risk assessment use cases.
+   * Returns balance data + recommended action based on Signal Rules.
+   */
+  async signalEvaluate(accessToken, accountId, clientTransactionId, amount, options = {}) {
+    const data = {
+      access_token: accessToken,
+      account_id: accountId,
+      client_transaction_id: clientTransactionId,
+      amount
+    };
+
+    if (options.userPresent !== undefined) {
+      data.user_present = options.userPresent;
+    }
+    if (options.clientUserId) {
+      data.client_user_id = options.clientUserId;
+    }
+    if (options.isRecurring !== undefined) {
+      data.is_recurring = options.isRecurring;
+    }
+    if (options.defaultPaymentMethod) {
+      data.default_payment_method = options.defaultPaymentMethod;
+    }
+
+    return await this.makeRequest('/signal/evaluate', data);
+  }
+
+  /**
+   * Report ACH transaction decision back to Plaid to improve risk models.
+   * Uses /signal/decision/report — should be called after every ACH decision.
+   */
+  async reportSignalDecision(clientTransactionId, initiated, options = {}) {
+    const data = {
+      client_transaction_id: clientTransactionId,
+      initiated
+    };
+
+    if (options.amountInstantlyAvailable !== undefined) {
+      data.amount_instantly_available = options.amountInstantlyAvailable;
+    }
+    if (options.daysFundsOnHold !== undefined) {
+      data.days_funds_on_hold = options.daysFundsOnHold;
+    }
+
+    return await this.makeRequest('/signal/decision/report', data);
+  }
+
+  /**
+   * Report ACH return to Plaid for Signal model improvement.
+   * Uses /signal/return/report — should be called when an ACH return occurs.
+   */
+  async reportSignalReturn(clientTransactionId, returnCode) {
+    const data = {
+      client_transaction_id: clientTransactionId,
+      return_code: returnCode
+    };
+
+    return await this.makeRequest('/signal/return/report', data);
   }
 }
 
@@ -460,6 +548,154 @@ class FinancialDataManager {
       return 'expense';
     } else {
       return 'income';
+    }
+  }
+
+  /**
+   * Retrieve real-time balance for accounts and persist snapshots.
+   * Uses Plaid /accounts/balance/get for PFM, treasury, and non-US use cases.
+   */
+  async getAccountBalance(accessToken, accountIds = null) {
+    try {
+      const data = await this.plaid.getBalance(accessToken, accountIds);
+
+      // Persist balance snapshots
+      for (const account of data.accounts) {
+        await BalanceSnapshot.findOneAndUpdate(
+          { accountId: account.account_id, source: 'balance_get' },
+          {
+            accountId: account.account_id,
+            itemId: data.item ? data.item.item_id : null,
+            institutionId: data.item ? data.item.institution_id : null,
+            balances: {
+              available: account.balances.available,
+              current: account.balances.current,
+              limit: account.balances.limit,
+              isoCurrencyCode: account.balances.iso_currency_code || 'USD',
+              unofficialCurrencyCode: account.balances.unofficial_currency_code
+            },
+            accountName: account.name,
+            accountType: account.type,
+            accountSubtype: account.subtype,
+            mask: account.mask,
+            source: 'balance_get',
+            fetchedAt: new Date()
+          },
+          { upsert: true, new: true }
+        );
+      }
+
+      return {
+        accounts: data.accounts.map(account => ({
+          accountId: account.account_id,
+          name: account.name,
+          type: account.type,
+          subtype: account.subtype,
+          mask: account.mask,
+          balances: {
+            available: account.balances.available,
+            current: account.balances.current,
+            limit: account.balances.limit,
+            currency: account.balances.iso_currency_code || 'USD'
+          }
+        })),
+        item: data.item ? {
+          itemId: data.item.item_id,
+          institutionId: data.item.institution_id
+        } : null,
+        requestId: data.request_id
+      };
+    } catch (error) {
+      console.error('Error fetching account balance:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Evaluate ACH transaction risk using Signal with real-time balance.
+   * Returns recommended action (APPROVE/REVIEW/DECLINE) based on Signal Rules.
+   */
+  async evaluateACHTransaction(accessToken, accountId, amount, clientTransactionId, options = {}) {
+    try {
+      const data = await this.plaid.signalEvaluate(
+        accessToken,
+        accountId,
+        clientTransactionId,
+        amount,
+        options
+      );
+
+      // Persist signal evaluation snapshot
+      await BalanceSnapshot.findOneAndUpdate(
+        { accountId, source: 'signal_evaluate', 'signalEvaluation.recommendedAction': { $exists: true } },
+        {
+          accountId,
+          balances: data.balance ? {
+            available: data.balance.available,
+            current: data.balance.current,
+            limit: data.balance.limit,
+            isoCurrencyCode: data.balance.iso_currency_code || 'USD'
+          } : {},
+          signalEvaluation: {
+            coreAttributes: data.core_attributes || null,
+            scores: {
+              customerInitiatedReturnRisk: data.scores ? {
+                score: data.scores.customer_initiated_return_risk?.score,
+                riskTier: data.scores.customer_initiated_return_risk?.risk_tier
+              } : null,
+              bankInitiatedReturnRisk: data.scores ? {
+                score: data.scores.bank_initiated_return_risk?.score,
+                riskTier: data.scores.bank_initiated_return_risk?.risk_tier
+              } : null
+            },
+            recommendedAction: data.rule_outcome || null,
+            ruleOutcome: data.rule_outcome || null
+          },
+          source: 'signal_evaluate',
+          fetchedAt: new Date()
+        },
+        { upsert: true, new: true }
+      );
+
+      return {
+        scores: data.scores || null,
+        coreAttributes: data.core_attributes || null,
+        ruleOutcome: data.rule_outcome || null,
+        balance: data.balance ? {
+          available: data.balance.available,
+          current: data.balance.current,
+          limit: data.balance.limit,
+          currency: data.balance.iso_currency_code || 'USD'
+        } : null,
+        requestId: data.request_id
+      };
+    } catch (error) {
+      console.error('Error evaluating ACH transaction:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Report ACH decision to Plaid for Signal model improvement.
+   */
+  async reportACHDecision(clientTransactionId, initiated, options = {}) {
+    try {
+      return await this.plaid.reportSignalDecision(clientTransactionId, initiated, options);
+    } catch (error) {
+      console.error('Error reporting ACH decision:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Report ACH return to Plaid for Signal model improvement.
+   */
+  async reportACHReturn(clientTransactionId, returnCode) {
+    try {
+      return await this.plaid.reportSignalReturn(clientTransactionId, returnCode);
+    } catch (error) {
+      console.error('Error reporting ACH return:', error.message);
+      throw error;
     }
   }
 

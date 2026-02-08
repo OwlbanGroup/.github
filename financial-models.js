@@ -365,6 +365,72 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+// Balance Snapshot Schema (Plaid Balance / Signal)
+const balanceSnapshotSchema = new mongoose.Schema({
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  itemId: String,
+  institutionId: String,
+  balances: {
+    available: Number,
+    current: Number,
+    limit: Number,
+    isoCurrencyCode: {
+      type: String,
+      default: 'USD'
+    },
+    unofficialCurrencyCode: String
+  },
+  accountName: String,
+  accountType: {
+    type: String,
+    enum: ['depository', 'credit', 'loan', 'investment', 'other']
+  },
+  accountSubtype: String,
+  mask: String,
+  signalEvaluation: {
+    coreAttributes: mongoose.Schema.Types.Mixed,
+    scores: {
+      customerInitiatedReturnRisk: {
+        score: Number,
+        riskTier: String
+      },
+      bankInitiatedReturnRisk: {
+        score: Number,
+        riskTier: String
+      }
+    },
+    recommendedAction: {
+      type: String,
+      enum: ['APPROVE', 'REVIEW', 'DECLINE', null]
+    },
+    ruleOutcome: {
+      type: String,
+      enum: ['APPROVE', 'REVIEW', 'DECLINE', null]
+    }
+  },
+  source: {
+    type: String,
+    enum: ['balance_get', 'signal_evaluate'],
+    default: 'balance_get'
+  },
+  fetchedAt: {
+    type: Date,
+    default: Date.now
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+balanceSnapshotSchema.index({ accountId: 1, fetchedAt: -1 });
+balanceSnapshotSchema.index({ itemId: 1 });
+balanceSnapshotSchema.index({ 'signalEvaluation.recommendedAction': 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +439,7 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const BalanceSnapshot = mongoose.model('BalanceSnapshot', balanceSnapshotSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +448,6 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  BalanceSnapshot
 };

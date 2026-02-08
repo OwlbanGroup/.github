@@ -399,6 +399,160 @@ Authorization: Bearer <token>
 }
 ```
 
+### Real-Time Account Balance
+Retrieve real-time balance information using Plaid Balance (`/accounts/balance/get`).
+Recommended for PFM, treasury management, and non-US bank accounts.
+Note: Higher latency than cached endpoints (p50 ~3s, p95 ~11s).
+
+```http
+GET /api/financial/banking/balance?accessToken=access-sandbox-xxx&accountIds=acct1,acct2
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "accounts": [
+    {
+      "accountId": "acct_123",
+      "name": "Plaid Checking",
+      "type": "depository",
+      "subtype": "checking",
+      "mask": "0000",
+      "balances": {
+        "available": 100.00,
+        "current": 110.00,
+        "limit": null,
+        "currency": "USD"
+      }
+    }
+  ],
+  "item": {
+    "itemId": "item_123",
+    "institutionId": "ins_1"
+  },
+  "requestId": "req_abc123"
+}
+```
+
+### Signal Evaluate (ACH Risk Assessment)
+Evaluate ACH transaction risk using Plaid Signal (`/signal/evaluate`).
+Returns real-time balance + recommended action (APPROVE/REVIEW/DECLINE) based on Signal Rules.
+Recommended for all ACH risk assessment use cases.
+
+```http
+POST /api/financial/banking/signal/evaluate
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-xxx",
+  "accountId": "acct_123",
+  "amount": 100.00,
+  "clientTransactionId": "txn-uuid-001",
+  "userPresent": true,
+  "isRecurring": false
+}
+```
+
+**Response:**
+```json
+{
+  "scores": {
+    "customer_initiated_return_risk": {
+      "score": 21,
+      "risk_tier": "LOW"
+    },
+    "bank_initiated_return_risk": {
+      "score": 11,
+      "risk_tier": "LOW"
+    }
+  },
+  "coreAttributes": { ... },
+  "ruleOutcome": "APPROVE",
+  "balance": {
+    "available": 100.00,
+    "current": 110.00,
+    "limit": null,
+    "currency": "USD"
+  },
+  "requestId": "req_abc123"
+}
+```
+
+### Signal Decision Report
+Report ACH transaction decision back to Plaid for Signal model improvement.
+Should be called after every ACH decision.
+
+```http
+POST /api/financial/banking/signal/decision
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "clientTransactionId": "txn-uuid-001",
+  "initiated": true,
+  "amountInstantlyAvailable": 100.00,
+  "daysFundsOnHold": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req_abc123"
+}
+```
+
+### Signal Return Report
+Report ACH return to Plaid for Signal model improvement.
+Should be called when an ACH return occurs.
+
+```http
+POST /api/financial/banking/signal/return
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "clientTransactionId": "txn-uuid-001",
+  "returnCode": "R01"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req_abc123"
+}
+```
+
+### Link Token Creation (Updated)
+Create a Plaid Link token. Supports optional `products` array for Balance/Signal flows.
+Per Plaid docs: do NOT include `balance` in the products array.
+For Signal/Balance flow, use `["signal", "auth"]`.
+
+```http
+POST /api/financial/banking/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user123",
+  "products": ["signal", "auth"],
+  "countryCodes": ["US"],
+  "language": "en"
+}
+```
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-xxx"
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123
