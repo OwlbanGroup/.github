@@ -6,6 +6,7 @@ Comprehensive API documentation for the AI Dashboard application.
 
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
+- [Products & Solutions](#products--solutions)
 - [Financial Data](#financial-data)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
@@ -326,6 +327,421 @@ Content-Type: application/json
   "success": true,
   "job_id": "ft-job-123",
   "status": "queued"
+}
+```
+
+## 📦 Products & Solutions
+
+### Create Product
+```http
+POST /api/products
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "AI Analytics Platform",
+  "description": "Advanced analytics platform powered by AI",
+  "category": "software",
+  "sku": "AAP-2024-001",
+  "pricing": {
+    "basePrice": 9999,
+    "currency": "USD",
+    "billingCycle": "monthly"
+  },
+  "features": [
+    {
+      "name": "Real-time Analytics",
+      "description": "Process data in real-time",
+      "enabled": true
+    }
+  ],
+  "status": "active",
+  "tags": ["ai", "analytics", "enterprise"]
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Product created successfully",
+  "data": {
+    "_id": "product_id",
+    "name": "AI Analytics Platform",
+    "category": "software",
+    "pricing": { ... },
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+### Get All Products
+```http
+GET /api/products?page=1&limit=20&category=software&status=active&search=analytics
+Authorization: Bearer <token>
+```
+
+**Query Parameters:**
+- `page`: Page number (default: 1)
+- `limit`: Items per page (default: 20)
+- `category`: Filter by category (software, hardware, service, platform, consulting, other)
+- `status`: Filter by status (active, inactive, deprecated, coming_soon)
+- `tags`: Filter by tags (comma-separated)
+- `minPrice`: Minimum price filter
+- `maxPrice`: Maximum price filter
+- `search`: Search in name, description, or SKU
+- `sortBy`: Sort field (default: createdAt)
+- `sortOrder`: Sort order (asc, desc)
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "product_id",
+      "name": "AI Analytics Platform",
+      "description": "Advanced analytics platform",
+      "category": "software",
+      "pricing": { ... },
+      "solutions": [ ... ]
+    }
+  ],
+  "pagination": {
+    "total": 100,
+    "page": 1,
+    "limit": 20,
+    "pages": 5
+  }
+}
+```
+
+### Get Product by ID
+```http
+GET /api/products/:id
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "product_id",
+    "name": "AI Analytics Platform",
+    "description": "Advanced analytics platform powered by AI",
+    "category": "software",
+    "pricing": {
+      "basePrice": 9999,
+      "currency": "USD",
+      "billingCycle": "monthly"
+    },
+    "features": [ ... ],
+    "solutions": [ ... ],
+    "createdBy": { ... },
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+### Update Product
+```http
+PUT /api/products/:id
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Updated Product Name",
+  "pricing": {
+    "basePrice": 10999
+  }
+}
+```
+
+### Delete Product
+```http
+DELETE /api/products/:id
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Product deleted successfully"
+}
+```
+
+### Get Product Categories
+```http
+GET /api/products/meta/categories
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": ["software", "hardware", "service", "platform", "consulting"]
+}
+```
+
+### Create Solution
+```http
+POST /api/solutions
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Enterprise AI Suite",
+  "description": "Complete AI solution for enterprises",
+  "type": "ai_ml",
+  "industry": "finance",
+  "targetAudience": "enterprise",
+  "products": [
+    {
+      "productId": "product_id_1",
+      "isRequired": true,
+      "quantity": 1
+    }
+  ],
+  "benefits": [
+    {
+      "title": "Cost Reduction",
+      "description": "Reduce operational costs by 30%"
+    }
+  ],
+  "pricing": {
+    "model": "fixed",
+    "basePrice": 50000,
+    "currency": "USD"
+  },
+  "status": "active",
+  "featured": true,
+  "tags": ["ai", "enterprise", "finance"]
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Solution created successfully",
+  "data": {
+    "_id": "solution_id",
+    "name": "Enterprise AI Suite",
+    "type": "ai_ml",
+    "products": [ ... ],
+    "createdAt": "2024-01-15T10:30:00Z"
+  }
+}
+```
+
+### Get All Solutions
+```http
+GET /api/solutions?page=1&limit=20&type=ai_ml&status=active&industry=finance&featured=true
+Authorization: Bearer <token>
+```
+
+**Query Parameters:**
+- `page`: Page number (default: 1)
+- `limit`: Items per page (default: 20)
+- `type`: Filter by type (ai_ml, fintech, cloud, security, analytics, automation, integration, custom)
+- `status`: Filter by status (active, inactive, in_development, deprecated)
+- `industry`: Filter by industry (finance, healthcare, retail, manufacturing, technology, government, education, other)
+- `targetAudience`: Filter by target audience (enterprise, smb, startup, individual, all)
+- `featured`: Filter featured solutions (true/false)
+- `tags`: Filter by tags (comma-separated)
+- `search`: Search in name or description
+- `sortBy`: Sort field (default: createdAt)
+- `sortOrder`: Sort order (asc, desc)
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "solution_id",
+      "name": "Enterprise AI Suite",
+      "type": "ai_ml",
+      "industry": "finance",
+      "products": [ ... ],
+      "pricing": { ... }
+    }
+  ],
+  "pagination": {
+    "total": 50,
+    "page": 1,
+    "limit": 20,
+    "pages": 3
+  }
+}
+```
+
+### Get Solution by ID
+```http
+GET /api/solutions/:id
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "solution_id",
+    "name": "Enterprise AI Suite",
+    "description": "Complete AI solution for enterprises",
+    "type": "ai_ml",
+    "industry": "finance",
+    "products": [
+      {
+        "productId": { ... },
+        "isRequired": true,
+        "quantity": 1
+      }
+    ],
+    "benefits": [ ... ],
+    "useCases": [ ... ],
+    "implementation": { ... },
+    "pricing": { ... },
+    "metadata": {
+      "views": 150,
+      "leads": 25,
+      "deployments": 10
+    }
+  }
+}
+```
+
+### Update Solution
+```http
+PUT /api/solutions/:id
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Updated Solution Name",
+  "featured": true
+}
+```
+
+### Delete Solution
+```http
+DELETE /api/solutions/:id
+Authorization: Bearer <token>
+```
+
+### Get Solution Types
+```http
+GET /api/solutions/meta/types
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": ["ai_ml", "fintech", "cloud", "security", "analytics"]
+}
+```
+
+### Get Solution Industries
+```http
+GET /api/solutions/meta/industries
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": ["finance", "healthcare", "retail", "manufacturing", "technology"]
+}
+```
+
+### Get Featured Solutions
+```http
+GET /api/solutions/featured?limit=10
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "solution_id",
+      "name": "Enterprise AI Suite",
+      "featured": true,
+      "metadata": {
+        "views": 500
+      }
+    }
+  ]
+}
+```
+
+### Add Product to Solution
+```http
+POST /api/solutions/:solutionId/products
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "productId": "product_id",
+  "isRequired": true,
+  "quantity": 2
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Product added to solution successfully",
+  "data": {
+    "_id": "solution_id",
+    "products": [ ... ]
+  }
+}
+```
+
+### Remove Product from Solution
+```http
+DELETE /api/solutions/:solutionId/products/:productId
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Product removed from solution successfully",
+  "data": { ... }
+}
+```
+
+### Get Solutions for a Product
+```http
+GET /api/products/:productId/solutions
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "_id": "solution_id",
+      "name": "Enterprise AI Suite",
+      "type": "ai_ml",
+      "status": "active"
+    }
+  ]
 }
 ```
 

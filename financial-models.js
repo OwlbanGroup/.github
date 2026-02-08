@@ -340,6 +340,241 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Product Schema
+const productSchema = new mongoose.Schema({
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  description: {
+    type: String,
+    required: true
+  },
+  category: {
+    type: String,
+    required: true,
+    enum: ['software', 'hardware', 'service', 'platform', 'consulting', 'other'],
+    default: 'software'
+  },
+  sku: {
+    type: String,
+    unique: true,
+    sparse: true,
+    trim: true
+  },
+  pricing: {
+    basePrice: {
+      type: Number,
+      required: true,
+      min: 0
+    },
+    currency: {
+      type: String,
+      default: 'USD'
+    },
+    billingCycle: {
+      type: String,
+      enum: ['one-time', 'monthly', 'quarterly', 'yearly', 'custom'],
+      default: 'monthly'
+    },
+    discounts: [{
+      type: {
+        type: String,
+        enum: ['percentage', 'fixed']
+      },
+      value: Number,
+      description: String,
+      validFrom: Date,
+      validTo: Date
+    }]
+  },
+  features: [{
+    name: String,
+    description: String,
+    enabled: {
+      type: Boolean,
+      default: true
+    }
+  }],
+  specifications: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {}
+  },
+  status: {
+    type: String,
+    enum: ['active', 'inactive', 'deprecated', 'coming_soon'],
+    default: 'active'
+  },
+  tags: [String],
+  metadata: {
+    version: String,
+    releaseDate: Date,
+    updateDate: Date,
+    supportLevel: {
+      type: String,
+      enum: ['basic', 'standard', 'premium', 'enterprise']
+    }
+  },
+  solutions: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Solution'
+  }],
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Solution Schema
+const solutionSchema = new mongoose.Schema({
+  name: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  description: {
+    type: String,
+    required: true
+  },
+  type: {
+    type: String,
+    required: true,
+    enum: ['ai_ml', 'fintech', 'cloud', 'security', 'analytics', 'automation', 'integration', 'custom'],
+    default: 'custom'
+  },
+  industry: {
+    type: String,
+    enum: ['finance', 'healthcare', 'retail', 'manufacturing', 'technology', 'government', 'education', 'other']
+  },
+  targetAudience: {
+    type: String,
+    enum: ['enterprise', 'smb', 'startup', 'individual', 'all'],
+    default: 'enterprise'
+  },
+  products: [{
+    productId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product',
+      required: true
+    },
+    isRequired: {
+      type: Boolean,
+      default: false
+    },
+    quantity: {
+      type: Number,
+      default: 1,
+      min: 1
+    }
+  }],
+  benefits: [{
+    title: String,
+    description: String,
+    metrics: {
+      type: String,
+      description: String
+    }
+  }],
+  useCases: [{
+    title: String,
+    description: String,
+    industry: String
+  }],
+  implementation: {
+    estimatedTime: {
+      value: Number,
+      unit: {
+        type: String,
+        enum: ['hours', 'days', 'weeks', 'months']
+      }
+    },
+    complexity: {
+      type: String,
+      enum: ['low', 'medium', 'high'],
+      default: 'medium'
+    },
+    requirements: [String],
+    steps: [{
+      order: Number,
+      title: String,
+      description: String,
+      estimatedDuration: String
+    }]
+  },
+  pricing: {
+    model: {
+      type: String,
+      enum: ['fixed', 'tiered', 'usage_based', 'custom'],
+      default: 'fixed'
+    },
+    basePrice: Number,
+    currency: {
+      type: String,
+      default: 'USD'
+    },
+    details: String
+  },
+  integrations: [{
+    name: String,
+    type: String,
+    description: String
+  }],
+  status: {
+    type: String,
+    enum: ['active', 'inactive', 'in_development', 'deprecated'],
+    default: 'active'
+  },
+  featured: {
+    type: Boolean,
+    default: false
+  },
+  tags: [String],
+  resources: [{
+    type: {
+      type: String,
+      enum: ['documentation', 'video', 'case_study', 'whitepaper', 'demo']
+    },
+    title: String,
+    url: String,
+    description: String
+  }],
+  metadata: {
+    views: {
+      type: Number,
+      default: 0
+    },
+    leads: {
+      type: Number,
+      default: 0
+    },
+    deployments: {
+      type: Number,
+      default: 0
+    }
+  },
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +600,32 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+productSchema.index({ name: 1 });
+productSchema.index({ category: 1, status: 1 });
+productSchema.index({ sku: 1 });
+productSchema.index({ 'pricing.basePrice': 1 });
+productSchema.index({ tags: 1 });
+productSchema.index({ status: 1 });
+
+solutionSchema.index({ name: 1 });
+solutionSchema.index({ type: 1, status: 1 });
+solutionSchema.index({ industry: 1 });
+solutionSchema.index({ targetAudience: 1 });
+solutionSchema.index({ status: 1, featured: 1 });
+solutionSchema.index({ tags: 1 });
+solutionSchema.index({ 'products.productId': 1 });
+
+// Pre-save middleware to update timestamps
+productSchema.pre('save', function(next) {
+  this.updatedAt = Date.now();
+  next();
+});
+
+solutionSchema.pre('save', function(next) {
+  this.updatedAt = Date.now();
+  next();
+});
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +634,8 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const Product = mongoose.model('Product', productSchema);
+const Solution = mongoose.model('Solution', solutionSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +644,7 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  Product,
+  Solution
 };

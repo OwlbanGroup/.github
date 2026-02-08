@@ -23,6 +23,10 @@ const {
   formatResponse,
   getVersionInfo
 } = require('./middleware/apiVersioning');
+const {
+  Product,
+  Solution
+} = require('./financial-models');
 
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
@@ -532,6 +536,779 @@ app.get('/api/financial/status', authenticateToken, (req, res) => {
     } catch (error) {
         console.error('Error fetching provider status:', error.message);
         res.status(500).json({ error: 'Failed to fetch provider status', details: error.message });
+    }
+});
+
+// ============================================
+// PRODUCT ENDPOINTS
+// ============================================
+
+// Create a new product
+app.post('/api/products', authenticateToken, async (req, res) => {
+    try {
+        const productData = {
+            ...req.body,
+            createdBy: req.user.id || req.user.userId
+        };
+
+        const product = new Product(productData);
+        await product.save();
+
+        res.status(201).json({
+            success: true,
+            message: 'Product created successfully',
+            data: product
+        });
+    } catch (error) {
+        logError(error, req, 'Create product endpoint');
+
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Validation error',
+                details: Object.values(error.errors).map(e => e.message)
+            });
+        }
+
+        if (error.code === 11000) {
+            return res.status(400).json({
+                success: false,
+                error: 'Product with this SKU already exists'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to create product',
+            details: error.message
+        });
+    }
+});
+
+// Get all products with filtering and pagination
+app.get('/api/products', authenticateToken, async (req, res) => {
+    try {
+        const {
+            page = 1,
+            limit = 20,
+            category,
+            status,
+            tags,
+            minPrice,
+            maxPrice,
+            search,
+            sortBy = 'createdAt',
+            sortOrder = 'desc'
+        } = req.query;
+
+        const filter = {};
+
+        if (category) filter.category = category;
+        if (status) filter.status = status;
+        if (tags) filter.tags = { $in: tags.split(',') };
+        if (minPrice || maxPrice) {
+            filter['pricing.basePrice'] = {};
+            if (minPrice) filter['pricing.basePrice'].$gte = parseFloat(minPrice);
+            if (maxPrice) filter['pricing.basePrice'].$lte = parseFloat(maxPrice);
+        }
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: 'i' } },
+                { description: { $regex: search, $options: 'i' } },
+                { sku: { $regex: search, $options: 'i' } }
+            ];
+        }
+
+        const skip = (parseInt(page) - 1) * parseInt(limit);
+        const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+
+        const [products, total] = await Promise.all([
+            Product.find(filter)
+                .sort(sort)
+                .limit(parseInt(limit))
+                .skip(skip)
+                .populate('solutions', 'name type status'),
+            Product.countDocuments(filter)
+        ]);
+
+        res.json({
+            success: true,
+            data: products,
+            pagination: {
+                total,
+                page: parseInt(page),
+                limit: parseInt(limit),
+                pages: Math.ceil(total / parseInt(limit))
+            }
+        });
+    } catch (error) {
+        logError(error, req, 'Get products endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch products',
+            details: error.message
+        });
+    }
+});
+
+// Get a single product by ID
+app.get('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findById(req.params.id)
+            .populate('solutions', 'name description type status pricing')
+            .populate('createdBy', 'username');
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                error: 'Product not found'
+            });
+        }
+
+        res.json({
+            success: true,
+            data: product
+        });
+    } catch (error) {
+        logError(error, req, 'Get product by ID endpoint');
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid product ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch product',
+            details: error.message
+        });
+    }
+});
+
+// Update a product
+app.put('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findByIdAndUpdate(
+            req.params.id,
+            { $set: req.body },
+            { new: true, runValidators: true }
+        ).populate('solutions', 'name type status');
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                error: 'Product not found'
+            });
+        }
+
+        res.json({
+            success: true,
+            message: 'Product updated successfully',
+            data: product
+        });
+    } catch (error) {
+        logError(error, req, 'Update product endpoint');
+
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Validation error',
+                details: Object.values(error.errors).map(e => e.message)
+            });
+        }
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid product ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to update product',
+            details: error.message
+        });
+    }
+});
+
+// Delete a product
+app.delete('/api/products/:id', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findById(req.params.id);
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                error: 'Product not found'
+            });
+        }
+
+        // Check if product is used in any solutions
+        const solutionsUsingProduct = await Solution.countDocuments({
+            'products.productId': product._id
+        });
+
+        if (solutionsUsingProduct > 0) {
+            return res.status(400).json({
+                success: false,
+                error: `Cannot delete product. It is used in ${solutionsUsingProduct} solution(s)`,
+                details: `Please remove this product from all solutions before deleting`
+            });
+        }
+
+        await Product.findByIdAndDelete(req.params.id);
+
+        res.json({
+            success: true,
+            message: 'Product deleted successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Delete product endpoint');
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid product ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to delete product',
+            details: error.message
+        });
+    }
+});
+
+// Get product categories
+app.get('/api/products/meta/categories', authenticateToken, async (req, res) => {
+    try {
+        const categories = await Product.distinct('category');
+        res.json({
+            success: true,
+            data: categories
+        });
+    } catch (error) {
+        logError(error, req, 'Get product categories endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch categories',
+            details: error.message
+        });
+    }
+});
+
+// ============================================
+// SOLUTION ENDPOINTS
+// ============================================
+
+// Create a new solution
+app.post('/api/solutions', authenticateToken, async (req, res) => {
+    try {
+        const solutionData = {
+            ...req.body,
+            createdBy: req.user.id || req.user.userId
+        };
+
+        // Validate that all referenced products exist
+        if (solutionData.products && solutionData.products.length > 0) {
+            const productIds = solutionData.products.map(p => p.productId);
+            const existingProducts = await Product.countDocuments({
+                _id: { $in: productIds }
+            });
+
+            if (existingProducts !== productIds.length) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'One or more referenced products do not exist'
+                });
+            }
+        }
+
+        const solution = new Solution(solutionData);
+        await solution.save();
+
+        // Update products to reference this solution
+        if (solution.products && solution.products.length > 0) {
+            const productIds = solution.products.map(p => p.productId);
+            await Product.updateMany(
+                { _id: { $in: productIds } },
+                { $addToSet: { solutions: solution._id } }
+            );
+        }
+
+        await solution.populate('products.productId', 'name category pricing status');
+
+        res.status(201).json({
+            success: true,
+            message: 'Solution created successfully',
+            data: solution
+        });
+    } catch (error) {
+        logError(error, req, 'Create solution endpoint');
+
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Validation error',
+                details: Object.values(error.errors).map(e => e.message)
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to create solution',
+            details: error.message
+        });
+    }
+});
+
+// Get all solutions with filtering and pagination
+app.get('/api/solutions', authenticateToken, async (req, res) => {
+    try {
+        const {
+            page = 1,
+            limit = 20,
+            type,
+            status,
+            industry,
+            targetAudience,
+            featured,
+            tags,
+            search,
+            sortBy = 'createdAt',
+            sortOrder = 'desc'
+        } = req.query;
+
+        const filter = {};
+
+        if (type) filter.type = type;
+        if (status) filter.status = status;
+        if (industry) filter.industry = industry;
+        if (targetAudience) filter.targetAudience = targetAudience;
+        if (featured !== undefined) filter.featured = featured === 'true';
+        if (tags) filter.tags = { $in: tags.split(',') };
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: 'i' } },
+                { description: { $regex: search, $options: 'i' } }
+            ];
+        }
+
+        const skip = (parseInt(page) - 1) * parseInt(limit);
+        const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+
+        const [solutions, total] = await Promise.all([
+            Solution.find(filter)
+                .sort(sort)
+                .limit(parseInt(limit))
+                .skip(skip)
+                .populate('products.productId', 'name category pricing status'),
+            Solution.countDocuments(filter)
+        ]);
+
+        res.json({
+            success: true,
+            data: solutions,
+            pagination: {
+                total,
+                page: parseInt(page),
+                limit: parseInt(limit),
+                pages: Math.ceil(total / parseInt(limit))
+            }
+        });
+    } catch (error) {
+        logError(error, req, 'Get solutions endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch solutions',
+            details: error.message
+        });
+    }
+});
+
+// Get a single solution by ID
+app.get('/api/solutions/:id', authenticateToken, async (req, res) => {
+    try {
+        const solution = await Solution.findById(req.params.id)
+            .populate('products.productId', 'name description category pricing features status')
+            .populate('createdBy', 'username');
+
+        if (!solution) {
+            return res.status(404).json({
+                success: false,
+                error: 'Solution not found'
+            });
+        }
+
+        // Increment view count
+        solution.metadata.views = (solution.metadata.views || 0) + 1;
+        await solution.save();
+
+        res.json({
+            success: true,
+            data: solution
+        });
+    } catch (error) {
+        logError(error, req, 'Get solution by ID endpoint');
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid solution ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch solution',
+            details: error.message
+        });
+    }
+});
+
+// Update a solution
+app.put('/api/solutions/:id', authenticateToken, async (req, res) => {
+    try {
+        // If products are being updated, validate they exist
+        if (req.body.products && req.body.products.length > 0) {
+            const productIds = req.body.products.map(p => p.productId);
+            const existingProducts = await Product.countDocuments({
+                _id: { $in: productIds }
+            });
+
+            if (existingProducts !== productIds.length) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'One or more referenced products do not exist'
+                });
+            }
+        }
+
+        const oldSolution = await Solution.findById(req.params.id);
+        if (!oldSolution) {
+            return res.status(404).json({
+                success: false,
+                error: 'Solution not found'
+            });
+        }
+
+        const solution = await Solution.findByIdAndUpdate(
+            req.params.id,
+            { $set: req.body },
+            { new: true, runValidators: true }
+        ).populate('products.productId', 'name category pricing status');
+
+        // Update product references if products changed
+        if (req.body.products) {
+            const oldProductIds = oldSolution.products.map(p => p.productId.toString());
+            const newProductIds = solution.products.map(p => p.productId.toString());
+
+            // Remove solution from old products that are no longer referenced
+            const removedProducts = oldProductIds.filter(id => !newProductIds.includes(id));
+            if (removedProducts.length > 0) {
+                await Product.updateMany(
+                    { _id: { $in: removedProducts } },
+                    { $pull: { solutions: solution._id } }
+                );
+            }
+
+            // Add solution to new products
+            const addedProducts = newProductIds.filter(id => !oldProductIds.includes(id));
+            if (addedProducts.length > 0) {
+                await Product.updateMany(
+                    { _id: { $in: addedProducts } },
+                    { $addToSet: { solutions: solution._id } }
+                );
+            }
+        }
+
+        res.json({
+            success: true,
+            message: 'Solution updated successfully',
+            data: solution
+        });
+    } catch (error) {
+        logError(error, req, 'Update solution endpoint');
+
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Validation error',
+                details: Object.values(error.errors).map(e => e.message)
+            });
+        }
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid solution ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to update solution',
+            details: error.message
+        });
+    }
+});
+
+// Delete a solution
+app.delete('/api/solutions/:id', authenticateToken, async (req, res) => {
+    try {
+        const solution = await Solution.findById(req.params.id);
+
+        if (!solution) {
+            return res.status(404).json({
+                success: false,
+                error: 'Solution not found'
+            });
+        }
+
+        // Remove solution reference from all products
+        if (solution.products && solution.products.length > 0) {
+            const productIds = solution.products.map(p => p.productId);
+            await Product.updateMany(
+                { _id: { $in: productIds } },
+                { $pull: { solutions: solution._id } }
+            );
+        }
+
+        await Solution.findByIdAndDelete(req.params.id);
+
+        res.json({
+            success: true,
+            message: 'Solution deleted successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Delete solution endpoint');
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid solution ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to delete solution',
+            details: error.message
+        });
+    }
+});
+
+// Get solution types and industries metadata
+app.get('/api/solutions/meta/types', authenticateToken, async (req, res) => {
+    try {
+        const types = await Solution.distinct('type');
+        res.json({
+            success: true,
+            data: types
+        });
+    } catch (error) {
+        logError(error, req, 'Get solution types endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch solution types',
+            details: error.message
+        });
+    }
+});
+
+app.get('/api/solutions/meta/industries', authenticateToken, async (req, res) => {
+    try {
+        const industries = await Solution.distinct('industry');
+        res.json({
+            success: true,
+            data: industries.filter(i => i) // Remove null/undefined values
+        });
+    } catch (error) {
+        logError(error, req, 'Get solution industries endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch industries',
+            details: error.message
+        });
+    }
+});
+
+// Get featured solutions
+app.get('/api/solutions/featured', authenticateToken, async (req, res) => {
+    try {
+        const { limit = 10 } = req.query;
+
+        const solutions = await Solution.find({ featured: true, status: 'active' })
+            .sort({ 'metadata.views': -1 })
+            .limit(parseInt(limit))
+            .populate('products.productId', 'name category pricing status');
+
+        res.json({
+            success: true,
+            data: solutions
+        });
+    } catch (error) {
+        logError(error, req, 'Get featured solutions endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch featured solutions',
+            details: error.message
+        });
+    }
+});
+
+// ============================================
+// PRODUCT-SOLUTION RELATIONSHIP ENDPOINTS
+// ============================================
+
+// Add a product to a solution
+app.post('/api/solutions/:solutionId/products', authenticateToken, async (req, res) => {
+    try {
+        const { productId, isRequired = false, quantity = 1 } = req.body;
+
+        if (!productId) {
+            return res.status(400).json({
+                success: false,
+                error: 'Product ID is required'
+            });
+        }
+
+        // Verify product exists
+        const product = await Product.findById(productId);
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                error: 'Product not found'
+            });
+        }
+
+        const solution = await Solution.findById(req.params.solutionId);
+        if (!solution) {
+            return res.status(404).json({
+                success: false,
+                error: 'Solution not found'
+            });
+        }
+
+        // Check if product is already in solution
+        const existingProduct = solution.products.find(
+            p => p.productId.toString() === productId
+        );
+
+        if (existingProduct) {
+            return res.status(400).json({
+                success: false,
+                error: 'Product already exists in this solution'
+            });
+        }
+
+        // Add product to solution
+        solution.products.push({ productId, isRequired, quantity });
+        await solution.save();
+
+        // Add solution reference to product
+        await Product.findByIdAndUpdate(
+            productId,
+            { $addToSet: { solutions: solution._id } }
+        );
+
+        await solution.populate('products.productId', 'name category pricing status');
+
+        res.json({
+            success: true,
+            message: 'Product added to solution successfully',
+            data: solution
+        });
+    } catch (error) {
+        logError(error, req, 'Add product to solution endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to add product to solution',
+            details: error.message
+        });
+    }
+});
+
+// Remove a product from a solution
+app.delete('/api/solutions/:solutionId/products/:productId', authenticateToken, async (req, res) => {
+    try {
+        const { solutionId, productId } = req.params;
+
+        const solution = await Solution.findById(solutionId);
+        if (!solution) {
+            return res.status(404).json({
+                success: false,
+                error: 'Solution not found'
+            });
+        }
+
+        // Remove product from solution
+        solution.products = solution.products.filter(
+            p => p.productId.toString() !== productId
+        );
+        await solution.save();
+
+        // Remove solution reference from product
+        await Product.findByIdAndUpdate(
+            productId,
+            { $pull: { solutions: solution._id } }
+        );
+
+        res.json({
+            success: true,
+            message: 'Product removed from solution successfully',
+            data: solution
+        });
+    } catch (error) {
+        logError(error, req, 'Remove product from solution endpoint');
+        res.status(500).json({
+            success: false,
+            error: 'Failed to remove product from solution',
+            details: error.message
+        });
+    }
+});
+
+// Get all solutions for a specific product
+app.get('/api/products/:productId/solutions', authenticateToken, async (req, res) => {
+    try {
+        const product = await Product.findById(req.params.productId)
+            .populate({
+                path: 'solutions',
+                match: { status: 'active' },
+                select: 'name description type status pricing featured'
+            });
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                error: 'Product not found'
+            });
+        }
+
+        res.json({
+            success: true,
+            data: product.solutions || []
+        });
+    } catch (error) {
+        logError(error, req, 'Get solutions for product endpoint');
+
+        if (error.name === 'CastError') {
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid product ID'
+            });
+        }
+
+        res.status(500).json({
+            success: false,
+            error: 'Failed to fetch solutions',
+            details: error.message
+        });
     }
 });
 
