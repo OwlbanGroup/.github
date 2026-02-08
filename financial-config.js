@@ -53,6 +53,25 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    // Plaid Layer configuration for instant onboarding via phone number
+    layer: {
+      templateId: process.env.PLAID_LAYER_TEMPLATE_ID || null,
+      webhookSecret: process.env.PLAID_LAYER_WEBHOOK_SECRET || null,
+      // Minimum SDK versions required for Layer support
+      minimumSdkVersions: {
+        ios: '6.0.4',
+        android: '4.5.0',
+        reactNative: '11.11.0',
+        react: '3.5.2'
+      },
+      // Minimum SDK versions for Extended Autofill support
+      extendedAutofillMinSdkVersions: {
+        ios: '6.3.1',
+        android: '5.3.0',
+        reactNative: '12.4.0',
+        react: '4.1.1'
+      }
     }
   },
 

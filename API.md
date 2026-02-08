@@ -424,6 +424,207 @@ Authorization: Bearer <token>
 }
 ```
 
+## 🔗 Plaid Layer (Instant Onboarding)
+
+Plaid Layer enables instant user onboarding using just a phone number. When a user provides their phone number, Layer checks whether they are part of the Plaid Network, authenticates their device, and performs real-time risk analysis. After the user confirms their details and selects which financial account to share, you can verify their identity and connect their accounts.
+
+### Create Layer Session Token
+```http
+POST /api/plaid/layer/session/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user_123",
+  "templateId": "layer_template_abc"
+}
+```
+
+**Response:**
+```json
+{
+  "linkToken": "link-layer-abc-123",
+  "expiration": "2026-02-09T00:00:00Z",
+  "sessionId": "session_xyz",
+  "requestId": "req_abc"
+}
+```
+
+### Get Layer Session Data
+Retrieve user profile information and linked accounts after a completed Layer session.
+```http
+POST /api/plaid/layer/session/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "publicToken": "public-layer-token-123"
+}
+```
+
+**Response:**
+```json
+{
+  "profile": {
+    "fullName": "John Doe",
+    "email": "john@example.com",
+    "phoneNumber": "+14155550011",
+    "address": {
+      "street": "123 Main St",
+      "city": "San Francisco",
+      "region": "CA",
+      "postalCode": "94105",
+      "country": "US"
+    }
+  },
+  "accounts": [
+    {
+      "accountId": "acc_123",
+      "name": "Checking",
+      "type": "depository",
+      "subtype": "checking",
+      "mask": "1234",
+      "institutionName": "Chase"
+    }
+  ],
+  "items": [],
+  "requestId": "req_def"
+}
+```
+
+### Exchange Layer Public Token
+Exchange a Layer public_token for a permanent access_token.
+```http
+POST /api/plaid/layer/exchange-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "publicToken": "public-layer-token-123"
+}
+```
+
+**Response:**
+```json
+{
+  "accessToken": "access-layer-abc-123",
+  "itemId": "item_xyz",
+  "requestId": "req_ghi"
+}
+```
+
+### Layer Webhook (Unauthenticated)
+Receives Plaid Layer webhooks. Verified via `Plaid-Verification` header signature.
+```http
+POST /api/plaid/layer/webhook
+Content-Type: application/json
+
+{
+  "webhook_type": "LAYER",
+  "webhook_code": "SESSION_FINISHED",
+  "user_id": "user_123",
+  "session_id": "session_xyz",
+  "public_token": "public-layer-token-123"
+}
+```
+
+**Response:**
+```json
+{
+  "received": true,
+  "result": {
+    "handled": true,
+    "event": "SESSION_FINISHED",
+    "message": "Layer session completed — user data is available"
+  }
+}
+```
+
+**Supported webhook codes:**
+| Code | Meaning |
+|------|---------|
+| `LAYER_AUTHENTICATION_PASSED` | User has been authenticated via OTP or SNA |
+| `SESSION_FINISHED` | Layer session completed — profile and account data available |
+
+### Sandbox Test Numbers
+Returns the list of Sandbox test phone numbers for Layer testing. Only available when `PLAID_ENV=sandbox`.
+```http
+GET /api/plaid/layer/sandbox/test-numbers
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "testNumbers": {
+    "415-555-0011": { "notes": "Default number for testing" },
+    "415-555-0015": { "notes": "Standard profile with a single bank" }
+  },
+  "otpCode": "123456",
+  "dateOfBirth": "1975-01-18",
+  "notes": [
+    "In Sandbox, the authentication code for all phone numbers is 123456."
+  ]
+}
+```
+
+### Layer Events Reference
+Returns Layer-specific Link events and webhook types.
+```http
+GET /api/plaid/layer/events
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "linkEvents": {
+    "LAYER_READY": "Plaid found data matching template requirements; call handler.open()",
+    "LAYER_NOT_AVAILABLE": "No data found; prompt for date of birth or use non-Layer flow",
+    "LAYER_AUTOFILL_NOT_AVAILABLE": "No data found via phone + DOB; use non-Layer flow",
+    "SUBMIT_OTP": "User has entered an OTP code",
+    "VERIFY_PHONE": "User has successfully verified their phone number"
+  },
+  "webhooks": {
+    "LAYER_AUTHENTICATION_PASSED": "A user has been authenticated",
+    "SESSION_FINISHED": "A Layer session has finished"
+  }
+}
+```
+
+### List Layer Sessions
+List Layer sessions for the authenticated user.
+```http
+GET /api/plaid/layer/sessions?status=finished&limit=20
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "sessions": [
+    {
+      "userId": "user_123",
+      "templateId": "layer_template_abc",
+      "status": "finished",
+      "profile": { "fullName": "John Doe" },
+      "accounts": [],
+      "createdAt": "2026-02-08T10:00:00Z"
+    }
+  ],
+  "count": 1
+}
+```
+
+### Client-Side Integration Notes
+
+1. Call `POST /api/plaid/layer/session/create` with the template ID to get a `linkToken`.
+2. Create a Plaid handler: `Plaid.create({ token: linkToken, ... })` — do this as early as possible.
+3. After collecting the user's phone number, call `handler.submit({ phone_number: "+14155550015" })`.
+4. Listen for `LAYER_READY` → call `handler.open()` to present the Layer UI.
+5. If `LAYER_NOT_AVAILABLE`, optionally collect date of birth and call `handler.submit({ date_of_birth: "1975-01-18" })` for Extended Autofill.
+6. On `onSuccess`, use the `public_token` with `POST /api/plaid/layer/session/get` and `POST /api/plaid/layer/exchange-token`.
+
 ## ☁️ NVIDIA Cloud Services
 
 ### List Models

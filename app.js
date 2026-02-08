@@ -28,6 +28,18 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Plaid Layer imports
+const { PlaidLayerService } = require('./services/plaidLayerService');
+const { PlaidLayerSession } = require('./models/plaidLayerSession');
+const {
+  validatePhoneNumber: validateLayerPhone,
+  validateDateOfBirth: validateLayerDOB,
+  verifyWebhookSignature: verifyLayerWebhook,
+  captureRawBody,
+  validateSessionCreate,
+  validatePublicToken
+} = require('./middleware/plaidLayer');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -360,6 +372,237 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
     }
+});
+
+// ---------------------------------------------------------------------------
+// Plaid Layer Endpoints — Instant onboarding via phone number
+// ---------------------------------------------------------------------------
+
+// Initialize Plaid Layer service
+const plaidLayerService = new PlaidLayerService();
+
+/**
+ * POST /api/plaid/layer/session/create
+ * Create a Layer session token for the given user.
+ *
+ * Body: { userId: string, templateId?: string }
+ * Returns: { linkToken, expiration, sessionId, requestId }
+ */
+app.post('/api/plaid/layer/session/create', authenticateToken, validateSessionCreate, async (req, res) => {
+  try {
+    const { userId, templateId } = req.body;
+
+    const result = await plaidLayerService.createSessionToken(templateId, userId);
+
+    // Persist the session in the database
+    const session = new PlaidLayerSession({
+      userId,
+      templateId: templateId || process.env.PLAID_LAYER_TEMPLATE_ID,
+      linkToken: result.linkToken,
+      sessionId: result.sessionId,
+      linkTokenExpiration: result.expiration ? new Date(result.expiration) : undefined,
+      status: 'created'
+    });
+    await session.save();
+
+    res.status(201).json({
+      linkToken: result.linkToken,
+      expiration: result.expiration,
+      sessionId: result.sessionId,
+      requestId: result.requestId
+    });
+  } catch (error) {
+    logError(error, req, 'Plaid Layer session create');
+    res.status(error.statusCode || 500).json({
+      error: 'Failed to create Layer session token',
+      details: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/plaid/layer/session/get
+ * Retrieve user profile and linked accounts after a completed Layer session.
+ *
+ * Body: { publicToken: string }
+ * Returns: { profile, accounts, items, requestId }
+ */
+app.post('/api/plaid/layer/session/get', authenticateToken, validatePublicToken, async (req, res) => {
+  try {
+    const { publicToken } = req.body;
+
+    const result = await plaidLayerService.getSessionData(publicToken);
+
+    // Update the session record if we can find it
+    const session = await PlaidLayerSession.findOne({ publicToken });
+    if (session) {
+      session.profile = result.profile || {};
+      session.accounts = result.accounts || [];
+      await session.save();
+    }
+
+    res.json({
+      profile: result.profile,
+      accounts: result.accounts,
+      items: result.items,
+      requestId: result.requestId
+    });
+  } catch (error) {
+    logError(error, req, 'Plaid Layer session get');
+    res.status(error.statusCode || 500).json({
+      error: 'Failed to retrieve Layer session data',
+      details: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/plaid/layer/exchange-token
+ * Exchange a Layer public_token for a permanent access_token.
+ *
+ * Body: { publicToken: string }
+ * Returns: { accessToken, itemId, requestId }
+ */
+app.post('/api/plaid/layer/exchange-token', authenticateToken, validatePublicToken, async (req, res) => {
+  try {
+    const { publicToken } = req.body;
+
+    const result = await plaidLayerService.exchangePublicToken(publicToken);
+
+    // Update the session record
+    const session = await PlaidLayerSession.findOne({ publicToken });
+    if (session) {
+      await session.transitionTo('exchanged', {
+        accessToken: result.accessToken,
+        itemId: result.itemId,
+        exchangedAt: new Date()
+      });
+    }
+
+    res.json({
+      accessToken: result.accessToken,
+      itemId: result.itemId,
+      requestId: result.requestId
+    });
+  } catch (error) {
+    logError(error, req, 'Plaid Layer exchange token');
+    res.status(error.statusCode || 500).json({
+      error: 'Failed to exchange Layer public token',
+      details: error.message
+    });
+  }
+});
+
+/**
+ * POST /api/plaid/layer/webhook
+ * Receive Plaid Layer webhooks (unauthenticated — verified via signature).
+ *
+ * Handles:
+ *  - LAYER_AUTHENTICATION_PASSED
+ *  - SESSION_FINISHED
+ */
+app.post('/api/plaid/layer/webhook', captureRawBody, verifyLayerWebhook, async (req, res) => {
+  try {
+    const { webhook_type, webhook_code } = req.body;
+
+    const result = await plaidLayerService.handleWebhook(webhook_type, webhook_code, req.body);
+
+    // Update session record based on webhook
+    if (result.handled) {
+      const sessionQuery = {};
+      if (req.body.session_id) {
+        sessionQuery.sessionId = req.body.session_id;
+      } else if (req.body.user_id) {
+        sessionQuery.userId = req.body.user_id;
+      }
+
+      if (Object.keys(sessionQuery).length > 0) {
+        const session = await PlaidLayerSession.findOne(sessionQuery).sort({ createdAt: -1 });
+        if (session) {
+          if (result.event === 'LAYER_AUTHENTICATION_PASSED') {
+            await session.transitionTo('authenticated', {
+              authenticatedAt: new Date()
+            });
+            await session.addEvent('LAYER_AUTHENTICATION_PASSED', {
+              webhookBody: req.body
+            });
+          } else if (result.event === 'SESSION_FINISHED') {
+            await session.transitionTo('finished', {
+              publicToken: req.body.public_token,
+              finishedAt: new Date(),
+              profile: result.sessionData?.profile || {},
+              accounts: result.sessionData?.accounts || []
+            });
+            await session.addEvent('SESSION_FINISHED', {
+              webhookBody: req.body
+            });
+          }
+        }
+      }
+    }
+
+    res.json({ received: true, result });
+  } catch (error) {
+    logError(error, req, 'Plaid Layer webhook');
+    res.status(500).json({ error: 'Webhook processing failed' });
+  }
+});
+
+/**
+ * GET /api/plaid/layer/sandbox/test-numbers
+ * Return the list of Sandbox test phone numbers for Layer testing.
+ * Only available when PLAID_ENV is 'sandbox'.
+ */
+app.get('/api/plaid/layer/sandbox/test-numbers', authenticateToken, (req, res) => {
+  const env = process.env.PLAID_ENV || 'sandbox';
+  if (env !== 'sandbox') {
+    return res.status(403).json({
+      error: 'This endpoint is only available in the Sandbox environment'
+    });
+  }
+
+  res.json(PlaidLayerService.getSandboxTestNumbers());
+});
+
+/**
+ * GET /api/plaid/layer/events
+ * Return Layer event and webhook type reference documentation.
+ */
+app.get('/api/plaid/layer/events', authenticateToken, (req, res) => {
+  res.json(PlaidLayerService.getLayerEvents());
+});
+
+/**
+ * GET /api/plaid/layer/sessions
+ * List Layer sessions for the authenticated user.
+ *
+ * Query: ?status=created|authenticated|finished|...&limit=20
+ */
+app.get('/api/plaid/layer/sessions', authenticateToken, async (req, res) => {
+  try {
+    const { status, limit = 20 } = req.query;
+    const query = { userId: req.user.username };
+
+    if (status) {
+      query.status = status;
+    }
+
+    const sessions = await PlaidLayerSession.find(query)
+      .sort({ createdAt: -1 })
+      .limit(Math.min(parseInt(limit) || 20, 100))
+      .select('-accessToken -publicToken -linkToken'); // Exclude sensitive tokens
+
+    res.json({
+      sessions,
+      count: sessions.length
+    });
+  } catch (error) {
+    logError(error, req, 'Plaid Layer list sessions');
+    res.status(500).json({
+      error: 'Failed to list Layer sessions',
+      details: error.message
+    });
+  }
 });
 
 // Endpoint for operations chart data (using real financial data)
