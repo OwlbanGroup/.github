@@ -340,7 +340,156 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Asset Report Schema (Plaid Assets)
+const assetReportSchema = new mongoose.Schema({
+  assetReportId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  assetReportToken: {
+    type: String,
+    required: true,
+    index: true
+  },
+  clientReportId: String,
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  dateGenerated: {
+    type: Date,
+    required: true
+  },
+  daysRequested: {
+    type: Number,
+    required: true
+  },
+  items: [{
+    itemId: String,
+    institutionId: String,
+    institutionName: String,
+    dateLastUpdated: Date,
+    accounts: [{
+      accountId: String,
+      name: String,
+      officialName: String,
+      mask: String,
+      type: String,
+      subtype: String,
+      ownershipType: String,
+      balances: {
+        available: Number,
+        current: Number,
+        limit: Number,
+        isoCurrencyCode: String,
+        unofficialCurrencyCode: String
+      },
+      daysAvailable: Number,
+      historicalBalances: [{
+        current: Number,
+        date: Date,
+        isoCurrencyCode: String,
+        unofficialCurrencyCode: String
+      }],
+      transactions: [{
+        accountId: String,
+        transactionId: String,
+        amount: Number,
+        date: Date,
+        originalDescription: String,
+        pending: Boolean,
+        isoCurrencyCode: String,
+        unofficialCurrencyCode: String
+      }],
+      owners: [{
+        names: [String],
+        phoneNumbers: [{
+          data: String,
+          primary: Boolean,
+          type: String
+        }],
+        emails: [{
+          data: String,
+          primary: Boolean,
+          type: String
+        }],
+        addresses: [{
+          data: {
+            street: String,
+            city: String,
+            region: String,
+            postalCode: String,
+            country: String
+          },
+          primary: Boolean
+        }]
+      }]
+    }]
+  }],
+  user: {
+    clientUserId: String,
+    firstName: String,
+    middleName: String,
+    lastName: String,
+    ssn: String,
+    email: String,
+    phoneNumber: String
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'ready', 'error', 'removed'],
+    default: 'pending'
+  },
+  webhookUrl: String,
+  fastReport: {
+    type: Boolean,
+    default: false
+  },
+  addOns: [String],
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Asset Report Audit Copy Schema
+const assetReportAuditCopySchema = new mongoose.Schema({
+  auditCopyToken: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  assetReportToken: {
+    type: String,
+    required: true,
+    index: true
+  },
+  auditorId: {
+    type: String,
+    required: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
+assetReportSchema.index({ userId: 1, status: 1 });
+assetReportSchema.index({ dateGenerated: -1 });
+assetReportAuditCopySchema.index({ assetReportToken: 1, auditorId: 1 });
+
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
 stockQuoteSchema.index({ marketCap: -1 });
@@ -373,6 +522,8 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const AssetReport = mongoose.model('AssetReport', assetReportSchema);
+const AssetReportAuditCopy = mongoose.model('AssetReportAuditCopy', assetReportAuditCopySchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +532,7 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  AssetReport,
+  AssetReportAuditCopy
 };

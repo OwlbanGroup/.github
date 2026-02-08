@@ -53,6 +53,14 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    assets: {
+      webhookUrl: process.env.PLAID_ASSETS_WEBHOOK_URL || null,
+      defaultDaysRequested: 60,
+      maxDaysRequested: 731, // Plaid maximum
+      supportedAddOns: ['fast_assets', 'investments'],
+      supportedAuditors: ['fannie_mae', 'freddie_mac'],
+      products: ['assets']
     }
   },
 

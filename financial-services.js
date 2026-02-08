@@ -4,8 +4,9 @@
  */
 
 const axios = require('axios');
+const { Configuration, PlaidApi, PlaidEnvironments, Products, AssetReportAddOns } = require('plaid');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews, AssetReport, AssetReportAuditCopy } = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -338,6 +339,387 @@ class PlaidService {
   }
 }
 
+// Plaid Assets Service (using official Plaid SDK)
+class PlaidAssetsService {
+  constructor() {
+    const plaidEnv = financialConfig.plaid.environment || 'sandbox';
+    const configuration = new Configuration({
+      basePath: PlaidEnvironments[plaidEnv],
+      baseOptions: {
+        headers: {
+          'PLAID-CLIENT-ID': financialConfig.plaid.clientId,
+          'PLAID-SECRET': financialConfig.plaid.secret,
+        },
+      },
+    });
+    this.client = new PlaidApi(configuration);
+  }
+
+  /**
+   * Create an Asset Report for the given access tokens.
+   * @param {string[]} accessTokens - Array of Plaid access tokens
+   * @param {number} daysRequested - Number of days of history (max 731)
+   * @param {object} options - Optional parameters (webhookUrl, userInfo, addOns, clientReportId)
+   * @returns {object} { assetReportId, assetReportToken, requestId }
+   */
+  async createAssetReport(accessTokens, daysRequested, options = {}) {
+    if (!financialConfig.plaid.clientId || !financialConfig.plaid.secret) {
+      throw new Error('Plaid credentials not configured');
+    }
+
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const requestBody = {
+        access_tokens: accessTokens,
+        days_requested: daysRequested,
+      };
+
+      if (options.clientReportId) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.client_report_id = options.clientReportId;
+      }
+
+      if (options.webhookUrl) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.webhook = options.webhookUrl;
+      }
+
+      if (options.user) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.user = {
+          client_user_id: options.user.clientUserId || null,
+          first_name: options.user.firstName || null,
+          middle_name: options.user.middleName || null,
+          last_name: options.user.lastName || null,
+          ssn: options.user.ssn || null,
+          phone_number: options.user.phoneNumber || null,
+          email: options.user.email || null,
+        };
+      }
+
+      if (options.addOns && Array.isArray(options.addOns)) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.add_ons = options.addOns;
+      }
+
+      const response = await this.client.assetReportCreate(requestBody);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        assetReportId: response.data.asset_report_id,
+        assetReportToken: response.data.asset_report_token,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to create asset report');
+    }
+  }
+
+  /**
+   * Retrieve an Asset Report in JSON format.
+   * @param {string} assetReportToken - The asset report token
+   * @param {boolean} includeInsights - Include transaction insights
+   * @param {boolean} fastReport - Retrieve the fast version of the report
+   * @returns {object} The full asset report
+   */
+  async getAssetReport(assetReportToken, includeInsights = false, fastReport = false) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const requestBody = {
+        asset_report_token: assetReportToken,
+        include_insights: includeInsights,
+        fast_report: fastReport,
+      };
+
+      const response = await this.client.assetReportGet(requestBody);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        report: response.data.report,
+        warnings: response.data.warnings,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to get asset report');
+    }
+  }
+
+  /**
+   * Retrieve an Asset Report in PDF format.
+   * @param {string} assetReportToken - The asset report token
+   * @returns {Buffer} PDF binary data
+   */
+  async getAssetReportPdf(assetReportToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportPdfGet(
+        { asset_report_token: assetReportToken },
+        { responseType: 'arraybuffer' }
+      );
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return Buffer.from(response.data);
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to get asset report PDF');
+    }
+  }
+
+  /**
+   * Refresh an existing Asset Report, creating a new one with updated data.
+   * @param {string} assetReportToken - The asset report token to refresh
+   * @param {object} options - Optional parameters (daysRequested, webhookUrl, clientReportId)
+   * @returns {object} { assetReportId, assetReportToken, requestId }
+   */
+  async refreshAssetReport(assetReportToken, options = {}) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const requestBody = {
+        asset_report_token: assetReportToken,
+      };
+
+      if (options.daysRequested) {
+        requestBody.days_requested = options.daysRequested;
+      }
+
+      if (options.clientReportId) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.client_report_id = options.clientReportId;
+      }
+
+      if (options.webhookUrl) {
+        requestBody.options = requestBody.options || {};
+        requestBody.options.webhook = options.webhookUrl;
+      }
+
+      const response = await this.client.assetReportRefresh(requestBody);
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        assetReportId: response.data.asset_report_id,
+        assetReportToken: response.data.asset_report_token,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to refresh asset report');
+    }
+  }
+
+  /**
+   * Filter an Asset Report to include only specific accounts.
+   * @param {string} assetReportToken - The asset report token
+   * @param {string[]} accountIdsToExclude - Account IDs to exclude from the report
+   * @returns {object} { assetReportToken, assetReportId, requestId }
+   */
+  async filterAssetReport(assetReportToken, accountIdsToExclude) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportFilter({
+        asset_report_token: assetReportToken,
+        account_ids_to_exclude: accountIdsToExclude,
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        assetReportToken: response.data.asset_report_token,
+        assetReportId: response.data.asset_report_id,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to filter asset report');
+    }
+  }
+
+  /**
+   * Remove an Asset Report.
+   * @param {string} assetReportToken - The asset report token to remove
+   * @returns {object} { removed, requestId }
+   */
+  async removeAssetReport(assetReportToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportRemove({
+        asset_report_token: assetReportToken,
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        removed: response.data.removed,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to remove asset report');
+    }
+  }
+
+  /**
+   * Create an Audit Copy of an Asset Report for a third-party auditor.
+   * @param {string} assetReportToken - The asset report token
+   * @param {string} auditorId - The auditor's Plaid ID (e.g., fannie_mae, freddie_mac)
+   * @returns {object} { auditCopyToken, requestId }
+   */
+  async createAuditCopy(assetReportToken, auditorId) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportAuditCopyCreate({
+        asset_report_token: assetReportToken,
+        auditor_id: auditorId,
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        auditCopyToken: response.data.audit_copy_token,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to create audit copy');
+    }
+  }
+
+  /**
+   * Retrieve an Audit Copy of an Asset Report.
+   * @param {string} auditCopyToken - The audit copy token
+   * @returns {object} The audit copy report
+   */
+  async getAuditCopy(auditCopyToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportAuditCopyGet({
+        audit_copy_token: auditCopyToken,
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        report: response.data.report,
+        warnings: response.data.warnings,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to get audit copy');
+    }
+  }
+
+  /**
+   * Remove an Audit Copy of an Asset Report.
+   * @param {string} auditCopyToken - The audit copy token to remove
+   * @returns {object} { removed, requestId }
+   */
+  async removeAuditCopy(auditCopyToken) {
+    if (!checkRateLimit('plaid')) {
+      throw new Error('Plaid rate limit exceeded');
+    }
+
+    try {
+      const response = await this.client.assetReportAuditCopyRemove({
+        audit_copy_token: auditCopyToken,
+      });
+
+      providerStatus.plaid.lastChecked = new Date();
+      providerStatus.plaid.available = true;
+      providerStatus.plaid.errorCount = 0;
+
+      return {
+        removed: response.data.removed,
+        requestId: response.data.request_id,
+      };
+    } catch (error) {
+      providerStatus.plaid.errorCount++;
+      if (providerStatus.plaid.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.plaid.available = false;
+      }
+      const plaidError = error.response?.data || error;
+      throw new Error(plaidError.error_message || plaidError.message || 'Failed to remove audit copy');
+    }
+  }
+}
+
 // Financial Data Manager
 class FinancialDataManager {
   constructor() {
@@ -476,5 +858,6 @@ module.exports = {
   AlphaVantageService,
   YahooFinanceService,
   PlaidService,
+  PlaidAssetsService,
   FinancialDataManager
 };

@@ -399,6 +399,211 @@ Authorization: Bearer <token>
 }
 ```
 
+### Plaid Assets
+
+Assets data is used to determine whether a user has enough assets to qualify for a loan. The Assets endpoints provide access to Asset Reports containing identity, transaction history, account balances, and more.
+
+#### Create Asset Report
+```http
+POST /api/financial/assets/report/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessTokens": ["access-sandbox-xxx"],
+  "daysRequested": 60,
+  "options": {
+    "webhookUrl": "https://yourdomain.com/webhooks/plaid",
+    "clientReportId": "my-report-001",
+    "addOns": ["fast_assets"],
+    "user": {
+      "clientUserId": "user-123",
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "email": "jane@example.com"
+    }
+  }
+}
+```
+
+**Response (201):**
+```json
+{
+  "assetReportId": "ebb8f490-8f45-4c93-a6c3-5801bf92c3ff",
+  "assetReportToken": "assets-sandbox-xxx",
+  "requestId": "AYRjla7HgW4nKM9",
+  "status": "pending",
+  "message": "Asset report creation initiated. You will be notified via webhook when ready."
+}
+```
+
+#### Get Asset Report (JSON)
+```http
+GET /api/financial/assets/report?assetReportToken=assets-sandbox-xxx&includeInsights=true&fastReport=false
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "report": {
+    "asset_report_id": "ebb8f490-8f45-4c93-a6c3-5801bf92c3ff",
+    "date_generated": "2023-12-18T07:20:25Z",
+    "days_requested": 60,
+    "items": [
+      {
+        "institution_name": "Chase",
+        "accounts": [
+          {
+            "account_id": "xxx",
+            "name": "Plaid Checking",
+            "balances": { "available": 100, "current": 110 },
+            "historical_balances": [],
+            "transactions": [],
+            "owners": []
+          }
+        ]
+      }
+    ]
+  },
+  "warnings": [],
+  "requestId": "AYRjla7HgW4nKM9"
+}
+```
+
+#### Get Asset Report (PDF)
+```http
+GET /api/financial/assets/report/pdf?assetReportToken=assets-sandbox-xxx
+Authorization: Bearer <token>
+```
+
+**Response:** Binary PDF file with `Content-Type: application/pdf`
+
+#### Refresh Asset Report
+```http
+POST /api/financial/assets/report/refresh
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "assetReportToken": "assets-sandbox-xxx",
+  "options": {
+    "daysRequested": 90,
+    "webhookUrl": "https://yourdomain.com/webhooks/plaid",
+    "clientReportId": "my-refreshed-report-001"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "assetReportId": "new-report-id",
+  "assetReportToken": "new-assets-sandbox-xxx",
+  "requestId": "xxx",
+  "status": "pending",
+  "message": "Asset report refresh initiated. You will be notified via webhook when ready."
+}
+```
+
+#### Filter Asset Report
+```http
+POST /api/financial/assets/report/filter
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "assetReportToken": "assets-sandbox-xxx",
+  "accountIdsToExclude": ["account-id-1", "account-id-2"]
+}
+```
+
+**Response:**
+```json
+{
+  "assetReportToken": "filtered-assets-sandbox-xxx",
+  "assetReportId": "filtered-report-id",
+  "requestId": "xxx",
+  "message": "Filtered asset report created successfully."
+}
+```
+
+#### Remove Asset Report
+```http
+DELETE /api/financial/assets/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "assetReportToken": "assets-sandbox-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "removed": true,
+  "requestId": "xxx",
+  "message": "Asset report removed successfully."
+}
+```
+
+#### Create Audit Copy
+```http
+POST /api/financial/assets/audit-copy/create
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "assetReportToken": "assets-sandbox-xxx",
+  "auditorId": "fannie_mae"
+}
+```
+
+**Response (201):**
+```json
+{
+  "auditCopyToken": "a]audit-copy-token-xxx",
+  "requestId": "xxx",
+  "message": "Audit copy created successfully."
+}
+```
+
+#### Get Audit Copy
+```http
+GET /api/financial/assets/audit-copy?auditCopyToken=audit-copy-token-xxx
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "report": { ... },
+  "warnings": [],
+  "requestId": "xxx"
+}
+```
+
+#### Remove Audit Copy
+```http
+DELETE /api/financial/assets/audit-copy
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "auditCopyToken": "audit-copy-token-xxx"
+}
+```
+
+**Response:**
+```json
+{
+  "removed": true,
+  "requestId": "xxx",
+  "message": "Audit copy removed successfully."
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

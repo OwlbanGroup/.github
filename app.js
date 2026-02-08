@@ -16,7 +16,8 @@ const { PredictionServiceClient } = require('@google-cloud/aiplatform');
 const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
-const { FinancialDataManager } = require('./financial-services');
+const { FinancialDataManager, PlaidAssetsService } = require('./financial-services');
+const { AssetReport, AssetReportAuditCopy } = require('./financial-models');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -148,6 +149,9 @@ const users = [];
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
+
+// Initialize Plaid Assets Service
+const plaidAssets = new PlaidAssetsService();
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -359,6 +363,355 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// ==========================================
+// Plaid Assets Endpoints
+// ==========================================
+
+// Create an Asset Report
+app.post('/api/financial/assets/report/create', authenticateToken, async (req, res) => {
+    try {
+        const { accessTokens, daysRequested, options } = req.body;
+
+        if (!accessTokens || !Array.isArray(accessTokens) || accessTokens.length === 0) {
+            return res.status(400).json({ error: 'accessTokens array is required' });
+        }
+
+        if (!daysRequested || typeof daysRequested !== 'number' || daysRequested < 1 || daysRequested > 731) {
+            return res.status(400).json({ error: 'daysRequested must be a number between 1 and 731' });
+        }
+
+        const result = await plaidAssets.createAssetReport(accessTokens, daysRequested, options || {});
+
+        // Persist the pending report to the database
+        await AssetReport.create({
+            assetReportId: result.assetReportId,
+            assetReportToken: result.assetReportToken,
+            userId: req.user._id || null,
+            dateGenerated: new Date(),
+            daysRequested,
+            status: 'pending',
+            webhookUrl: options?.webhookUrl || null,
+            addOns: options?.addOns || [],
+        });
+
+        res.status(201).json({
+            assetReportId: result.assetReportId,
+            assetReportToken: result.assetReportToken,
+            requestId: result.requestId,
+            status: 'pending',
+            message: 'Asset report creation initiated. You will be notified via webhook when ready.'
+        });
+    } catch (error) {
+        console.error('Error creating asset report:', error.message);
+        res.status(500).json({ error: 'Failed to create asset report', details: error.message });
+    }
+});
+
+// Get an Asset Report (JSON)
+app.get('/api/financial/assets/report', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, includeInsights, fastReport } = req.query;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken query parameter is required' });
+        }
+
+        const result = await plaidAssets.getAssetReport(
+            assetReportToken,
+            includeInsights === 'true',
+            fastReport === 'true'
+        );
+
+        // Update the stored report with the full data
+        await AssetReport.findOneAndUpdate(
+            { assetReportToken },
+            {
+                assetReportId: result.report.asset_report_id,
+                dateGenerated: new Date(result.report.date_generated),
+                daysRequested: result.report.days_requested,
+                items: result.report.items.map(item => ({
+                    itemId: item.item_id,
+                    institutionId: item.institution_id,
+                    institutionName: item.institution_name,
+                    dateLastUpdated: item.date_last_updated ? new Date(item.date_last_updated) : null,
+                    accounts: item.accounts.map(acct => ({
+                        accountId: acct.account_id,
+                        name: acct.name,
+                        officialName: acct.official_name,
+                        mask: acct.mask,
+                        type: acct.type,
+                        subtype: acct.subtype,
+                        ownershipType: acct.ownership_type,
+                        balances: {
+                            available: acct.balances?.available,
+                            current: acct.balances?.current,
+                            limit: acct.balances?.limit,
+                            isoCurrencyCode: acct.balances?.iso_currency_code,
+                            unofficialCurrencyCode: acct.balances?.unofficial_currency_code,
+                        },
+                        daysAvailable: acct.days_available,
+                        historicalBalances: (acct.historical_balances || []).map(hb => ({
+                            current: hb.current,
+                            date: hb.date ? new Date(hb.date) : null,
+                            isoCurrencyCode: hb.iso_currency_code,
+                            unofficialCurrencyCode: hb.unofficial_currency_code,
+                        })),
+                        transactions: (acct.transactions || []).map(tx => ({
+                            accountId: tx.account_id,
+                            transactionId: tx.transaction_id,
+                            amount: tx.amount,
+                            date: tx.date ? new Date(tx.date) : null,
+                            originalDescription: tx.original_description,
+                            pending: tx.pending,
+                            isoCurrencyCode: tx.iso_currency_code,
+                            unofficialCurrencyCode: tx.unofficial_currency_code,
+                        })),
+                        owners: (acct.owners || []).map(owner => ({
+                            names: owner.names,
+                            phoneNumbers: (owner.phone_numbers || []).map(pn => ({
+                                data: pn.data,
+                                primary: pn.primary,
+                                type: pn.type,
+                            })),
+                            emails: (owner.emails || []).map(em => ({
+                                data: em.data,
+                                primary: em.primary,
+                                type: em.type,
+                            })),
+                            addresses: (owner.addresses || []).map(addr => ({
+                                data: {
+                                    street: addr.data?.street,
+                                    city: addr.data?.city,
+                                    region: addr.data?.region,
+                                    postalCode: addr.data?.postal_code,
+                                    country: addr.data?.country,
+                                },
+                                primary: addr.primary,
+                            })),
+                        })),
+                    })),
+                })),
+                user: {
+                    clientUserId: result.report.user?.client_user_id,
+                    firstName: result.report.user?.first_name,
+                    middleName: result.report.user?.middle_name,
+                    lastName: result.report.user?.last_name,
+                    email: result.report.user?.email,
+                    phoneNumber: result.report.user?.phone_number,
+                },
+                status: 'ready',
+                fastReport: fastReport === 'true',
+                updatedAt: new Date(),
+            },
+            { upsert: true, new: true }
+        );
+
+        res.json({
+            report: result.report,
+            warnings: result.warnings,
+            requestId: result.requestId,
+        });
+    } catch (error) {
+        console.error('Error getting asset report:', error.message);
+        const statusCode = error.message.includes('PRODUCT_NOT_READY') ? 400 : 500;
+        res.status(statusCode).json({ error: 'Failed to get asset report', details: error.message });
+    }
+});
+
+// Get an Asset Report (PDF)
+app.get('/api/financial/assets/report/pdf', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken } = req.query;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken query parameter is required' });
+        }
+
+        const pdfBuffer = await plaidAssets.getAssetReportPdf(assetReportToken);
+
+        res.set({
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="asset-report.pdf"',
+            'Content-Length': pdfBuffer.length,
+        });
+        res.send(pdfBuffer);
+    } catch (error) {
+        console.error('Error getting asset report PDF:', error.message);
+        const statusCode = error.message.includes('PRODUCT_NOT_READY') ? 400 : 500;
+        res.status(statusCode).json({ error: 'Failed to get asset report PDF', details: error.message });
+    }
+});
+
+// Refresh an Asset Report
+app.post('/api/financial/assets/report/refresh', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, options } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken is required' });
+        }
+
+        const result = await plaidAssets.refreshAssetReport(assetReportToken, options || {});
+
+        // Store the new refreshed report as pending
+        await AssetReport.create({
+            assetReportId: result.assetReportId,
+            assetReportToken: result.assetReportToken,
+            userId: req.user._id || null,
+            dateGenerated: new Date(),
+            daysRequested: options?.daysRequested || 60,
+            status: 'pending',
+        });
+
+        res.json({
+            assetReportId: result.assetReportId,
+            assetReportToken: result.assetReportToken,
+            requestId: result.requestId,
+            status: 'pending',
+            message: 'Asset report refresh initiated. You will be notified via webhook when ready.'
+        });
+    } catch (error) {
+        console.error('Error refreshing asset report:', error.message);
+        res.status(500).json({ error: 'Failed to refresh asset report', details: error.message });
+    }
+});
+
+// Filter an Asset Report
+app.post('/api/financial/assets/report/filter', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, accountIdsToExclude } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken is required' });
+        }
+
+        if (!accountIdsToExclude || !Array.isArray(accountIdsToExclude) || accountIdsToExclude.length === 0) {
+            return res.status(400).json({ error: 'accountIdsToExclude array is required' });
+        }
+
+        const result = await plaidAssets.filterAssetReport(assetReportToken, accountIdsToExclude);
+
+        res.json({
+            assetReportToken: result.assetReportToken,
+            assetReportId: result.assetReportId,
+            requestId: result.requestId,
+            message: 'Filtered asset report created successfully.'
+        });
+    } catch (error) {
+        console.error('Error filtering asset report:', error.message);
+        res.status(500).json({ error: 'Failed to filter asset report', details: error.message });
+    }
+});
+
+// Remove an Asset Report
+app.delete('/api/financial/assets/report', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken is required' });
+        }
+
+        const result = await plaidAssets.removeAssetReport(assetReportToken);
+
+        // Update status in database
+        await AssetReport.findOneAndUpdate(
+            { assetReportToken },
+            { status: 'removed', updatedAt: new Date() }
+        );
+
+        res.json({
+            removed: result.removed,
+            requestId: result.requestId,
+            message: 'Asset report removed successfully.'
+        });
+    } catch (error) {
+        console.error('Error removing asset report:', error.message);
+        res.status(500).json({ error: 'Failed to remove asset report', details: error.message });
+    }
+});
+
+// Create an Audit Copy of an Asset Report
+app.post('/api/financial/assets/audit-copy/create', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, auditorId } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'assetReportToken is required' });
+        }
+
+        if (!auditorId) {
+            return res.status(400).json({ error: 'auditorId is required' });
+        }
+
+        const result = await plaidAssets.createAuditCopy(assetReportToken, auditorId);
+
+        // Persist audit copy record
+        await AssetReportAuditCopy.create({
+            auditCopyToken: result.auditCopyToken,
+            assetReportToken,
+            auditorId,
+            userId: req.user._id || null,
+        });
+
+        res.status(201).json({
+            auditCopyToken: result.auditCopyToken,
+            requestId: result.requestId,
+            message: 'Audit copy created successfully.'
+        });
+    } catch (error) {
+        console.error('Error creating audit copy:', error.message);
+        res.status(500).json({ error: 'Failed to create audit copy', details: error.message });
+    }
+});
+
+// Get an Audit Copy of an Asset Report
+app.get('/api/financial/assets/audit-copy', authenticateToken, async (req, res) => {
+    try {
+        const { auditCopyToken } = req.query;
+
+        if (!auditCopyToken) {
+            return res.status(400).json({ error: 'auditCopyToken query parameter is required' });
+        }
+
+        const result = await plaidAssets.getAuditCopy(auditCopyToken);
+
+        res.json({
+            report: result.report,
+            warnings: result.warnings,
+            requestId: result.requestId,
+        });
+    } catch (error) {
+        console.error('Error getting audit copy:', error.message);
+        res.status(500).json({ error: 'Failed to get audit copy', details: error.message });
+    }
+});
+
+// Remove an Audit Copy of an Asset Report
+app.delete('/api/financial/assets/audit-copy', authenticateToken, async (req, res) => {
+    try {
+        const { auditCopyToken } = req.body;
+
+        if (!auditCopyToken) {
+            return res.status(400).json({ error: 'auditCopyToken is required' });
+        }
+
+        const result = await plaidAssets.removeAuditCopy(auditCopyToken);
+
+        // Remove from database
+        await AssetReportAuditCopy.findOneAndDelete({ auditCopyToken });
+
+        res.json({
+            removed: result.removed,
+            requestId: result.requestId,
+            message: 'Audit copy removed successfully.'
+        });
+    } catch (error) {
+        console.error('Error removing audit copy:', error.message);
+        res.status(500).json({ error: 'Failed to remove audit copy', details: error.message });
     }
 });
 
