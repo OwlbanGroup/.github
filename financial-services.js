@@ -299,14 +299,25 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, options = {}) {
+    const {
+      products = ['transactions', 'accounts'],
+      countryCodes = ['US'],
+      investmentsAuthConfig = null
+    } = options;
+
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
-      country_codes: ['US'],
+      products: products,
+      country_codes: countryCodes,
       language: 'en'
     };
+
+    // Add investments_auth configuration if specified
+    if (investmentsAuthConfig) {
+      data.investments_auth = investmentsAuthConfig;
+    }
 
     return await this.makeRequest('/link/token/create', data);
   }
@@ -335,6 +346,14 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async getInvestmentsAuth(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/auth/get', data);
   }
 }
 

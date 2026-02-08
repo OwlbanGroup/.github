@@ -362,6 +362,85 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Endpoint for creating Investments Move link token
+app.post('/api/financial/investments/link-token', authenticateToken, async (req, res) => {
+    try {
+        const { userId, fallbackFlows = {} } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: 'User ID required' });
+        }
+
+        // Build investments_auth configuration with fallback flows
+        const investmentsAuthConfig = {};
+
+        if (fallbackFlows.maskedNumberMatch !== undefined) {
+            investmentsAuthConfig.masked_number_match_enabled = fallbackFlows.maskedNumberMatch;
+        }
+
+        if (fallbackFlows.statedAccountNumber !== undefined) {
+            investmentsAuthConfig.stated_account_number_enabled = fallbackFlows.statedAccountNumber;
+        }
+
+        if (fallbackFlows.manualEntry !== undefined) {
+            investmentsAuthConfig.manual_entry_enabled = fallbackFlows.manualEntry;
+        }
+
+        const linkToken = await financialManager.plaid.createLinkToken(userId, {
+            products: ['investments_auth'],
+            countryCodes: ['US', 'CA'],
+            investmentsAuthConfig: Object.keys(investmentsAuthConfig).length > 0 ? investmentsAuthConfig : null
+        });
+
+        res.json({
+            success: true,
+            linkToken: linkToken.link_token,
+            expiration: linkToken.expiration
+        });
+    } catch (error) {
+        console.error('Error creating Investments Move link token:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to create Investments Move link token',
+            details: error.message
+        });
+    }
+});
+
+// Endpoint for getting Investments Move auth data (ACATS transfer data)
+app.get('/api/financial/investments/auth/get', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({
+                success: false,
+                error: 'Access token required'
+            });
+        }
+
+        const investmentsAuthData = await financialManager.plaid.getInvestmentsAuth(accessToken);
+
+        res.json({
+            success: true,
+            data: {
+                accounts: investmentsAuthData.accounts,
+                holdings: investmentsAuthData.holdings,
+                securities: investmentsAuthData.securities,
+                item: investmentsAuthData.item,
+                requestId: investmentsAuthData.request_id
+            }
+        });
+    } catch (error) {
+        console.error('Error retrieving Investments Move auth data:', error.message);
+        res.status(500).json({
+            success: false,
+            error: 'Failed to retrieve Investments Move auth data',
+            details: error.message
+        });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

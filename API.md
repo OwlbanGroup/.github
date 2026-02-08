@@ -424,6 +424,91 @@ Authorization: Bearer <token>
 }
 ```
 
+### Investments Move - Create Link Token
+```http
+POST /api/financial/investments/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user123",
+  "fallbackFlows": {
+    "maskedNumberMatch": true,
+    "statedAccountNumber": true,
+    "manualEntry": false
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "linkToken": "link-sandbox-12345678-1234-1234-1234-123456789012",
+  "expiration": "2024-01-15T12:00:00Z"
+}
+```
+
+**Fallback Flow Options:**
+- `maskedNumberMatch`: Enable Masked Number Match flow (user enters full account number, verified against partial)
+- `statedAccountNumber`: Enable Stated Account Number flow (user enters account number when unavailable)
+- `manualEntry`: Enable Manual Entry flow (user manually enters all transfer information)
+
+### Investments Move - Get Auth Data
+```http
+GET /api/financial/investments/auth/get?accessToken=access-sandbox-12345678-1234-1234-1234-123456789012
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "accounts": [
+      {
+        "account_id": "acc_123",
+        "account_number": "1234567890",
+        "account_type": "brokerage",
+        "account_holder_name": "John Doe",
+        "dtc_number": "0226",
+        "data_sources": {
+          "account_number": "institution",
+          "account_holder_name": "institution",
+          "holdings": "institution"
+        }
+      }
+    ],
+    "holdings": [
+      {
+        "account_id": "acc_123",
+        "security_id": "sec_456",
+        "quantity": 100,
+        "cost_basis": 10000.00
+      }
+    ],
+    "securities": [
+      {
+        "security_id": "sec_456",
+        "name": "Apple Inc.",
+        "ticker_symbol": "AAPL",
+        "type": "equity"
+      }
+    ],
+    "item": {
+      "institution_id": "ins_109512",
+      "institution_name": "Houndstooth Bank"
+    },
+    "requestId": "req_123"
+  }
+}
+```
+
+**Data Sources:**
+- `institution`: Data obtained directly from the brokerage
+- `user_verified`: User-entered data verified against partial institution data
+- `user_stated`: User-entered data without verification (no institution data available)
+
 ## ☁️ NVIDIA Cloud Services
 
 ### List Models
