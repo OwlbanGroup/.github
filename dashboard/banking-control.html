@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banking & Financial Control Dashboard - Blackbox AI</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="banking-control.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.7.7/socket.io.min.js"></script>
+</head>
+<body class="banking-dashboard">
+    <header class="dashboard-header">
+        <div class="header-left">
+            <h1>Banking & Financial Control Dashboard</h1>
+            <p class="subtitle">Powered by Blackbox AI & NVIDIA Technology</p>
+        </div>
+        <div class="header-right">
+            <div class="user-info">
+                <span id="userName">Guest User</span>
+                <button id="logoutBtn" class="btn-secondary">Logout</button>
+            </div>
+            <div class="live-indicator">
+                <span class="status-dot"></span>
+                <span>Live</span>
+            </div>
+        </div>
+    </header>
+
+    <nav class="dashboard-nav">
+        <button class="nav-btn active" data-section="overview">Overview</button>
+        <button class="nav-btn" data-section="accounts">Accounts</button>
+        <button class="nav-btn" data-section="portfolio">Portfolio</button>
+        <button class="nav-btn" data-section="transactions">Transactions</button>
+        <button class="nav-btn" data-section="goals">Financial Goals</button>
+        <button class="nav-btn" data-section="alerts">Alerts</button>
+        <button class="nav-btn" data-section="analytics">Analytics</button>
+        <button class="nav-btn" data-section="investments">Investments</button>
+    </nav>
+
+    <main class="dashboard-main">
+        <!-- Overview Section -->
+        <section id="overview" class="dashboard-section active">
+            <div class="metrics-grid">
+                <div class="metric-card highlight">
+                    <h3>Net Worth</h3>
+                    <div class="metric-value" id="netWorth">$0</div>
+                    <span class="metric-change positive" id="netWorthChange">+0%</span>
+                </div>
+                <div class="metric-card">
+                    <h3>Total Cash</h3>
+                    <div class="metric-value" id="totalCash">$0</div>
+                    <span class="metric-change" id="cashChange">+0%</span>
+                </div>
+                <div class="metric-card">
+                    <h3>Investments</h3>
+                    <div class="metric-value" id="totalInvestments">$0</div>
+                    <span class="metric-change" id="investmentsChange">+0%</span>
+                </div>
+                <div class="metric-card">
+                    <h3>Monthly Cashflow</h3>
+                    <div class="metric-value" id="monthlyCashflow">$0</div>
+                    <span class="metric-change" id="cashflowChange">+0%</span>
+                </div>
+            </div>
+
+            <div class="overview-grid">
+                <div class="card">
+                    <h3>Account Summary</h3>
+                    <canvas id="accountsChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Portfolio Performance</h3>
+                    <canvas id="portfolioChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Cash Flow Trend</h3>
+                    <canvas id="cashflowChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Financial Goals Progress</h3>
+                    <div id="goalsProgress"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Accounts Section -->
+        <section id="accounts" class="dashboard-section">
+            <div class="section-header">
+                <h2>Account Management</h2>
+                <button class="btn-primary" id="linkAccountBtn">Link New Account</button>
+            </div>
+
+            <div class="accounts-grid" id="accountsGrid">
+                <!-- Accounts will be dynamically loaded -->
+            </div>
+
+            <div class="card">
+                <h3>Account Balances Over Time</h3>
+                <canvas id="balancesHistoryChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Portfolio Section -->
+        <section id="portfolio" class="dashboard-section">
+            <div class="section-header">
+                <h2>Investment Portfolio</h2>
+                <button class="btn-primary" id="createPortfolioBtn">Create Portfolio</button>
+            </div>
+
+            <div class="portfolio-selector">
+                <label for="portfolioSelect">Select Portfolio:</label>
+                <select id="portfolioSelect">
+                    <option value="">Select a portfolio...</option>
+                </select>
+            </div>
+
+            <div id="portfolioDetails" class="portfolio-details">
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <h3>Total Value</h3>
+                        <div class="metric-value" id="portfolioValue">$0</div>
+                    </div>
+                    <div class="metric-card">
+                        <h3>Total Gain/Loss</h3>
+                        <div class="metric-value" id="portfolioGainLoss">$0</div>
+                        <span class="metric-change" id="portfolioGainLossPercent">0%</span>
+                    </div>
+                    <div class="metric-card">
+                        <h3>Cash Position</h3>
+                        <div class="metric-value" id="portfolioCash">$0</div>
+                    </div>
+                    <div class="metric-card">
+                        <h3>Day Change</h3>
+                        <div class="metric-value" id="portfolioDayChange">$0</div>
+                    </div>
+                </div>
+
+                <div class="portfolio-grid">
+                    <div class="card">
+                        <h3>Holdings</h3>
+                        <div id="holdingsTable"></div>
+                    </div>
+                    <div class="card">
+                        <h3>Asset Allocation</h3>
+                        <canvas id="allocationChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Transactions Section -->
+        <section id="transactions" class="dashboard-section">
+            <div class="section-header">
+                <h2>Transaction History</h2>
+                <div class="filters">
+                    <input type="date" id="startDate" placeholder="Start Date">
+                    <input type="date" id="endDate" placeholder="End Date">
+                    <select id="categoryFilter">
+                        <option value="">All Categories</option>
+                        <option value="income">Income</option>
+                        <option value="expense">Expense</option>
+                        <option value="investment">Investment</option>
+                        <option value="transfer">Transfer</option>
+                    </select>
+                    <button class="btn-primary" id="applyFilters">Apply Filters</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Transaction Analytics</h3>
+                <div class="analytics-grid">
+                    <div class="metric-card">
+                        <h4>Total Income</h4>
+                        <div class="metric-value small" id="totalIncome">$0</div>
+                    </div>
+                    <div class="metric-card">
+                        <h4>Total Expenses</h4>
+                        <div class="metric-value small" id="totalExpenses">$0</div>
+                    </div>
+                    <div class="metric-card">
+                        <h4>Net Cash Flow</h4>
+                        <div class="metric-value small" id="netCashFlow">$0</div>
+                    </div>
+                </div>
+                <canvas id="categoryBreakdownChart"></canvas>
+            </div>
+
+            <div class="card">
+                <h3>Recent Transactions</h3>
+                <div id="transactionsTable"></div>
+            </div>
+        </section>
+
+        <!-- Financial Goals Section -->
+        <section id="goals" class="dashboard-section">
+            <div class="section-header">
+                <h2>Financial Goals</h2>
+                <button class="btn-primary" id="createGoalBtn">Create Goal</button>
+            </div>
+
+            <div class="goals-grid" id="goalsGrid">
+                <!-- Goals will be dynamically loaded -->
+            </div>
+        </section>
+
+        <!-- Alerts Section -->
+        <section id="alerts" class="dashboard-section">
+            <div class="section-header">
+                <h2>Financial Alerts & Notifications</h2>
+                <button class="btn-primary" id="createAlertBtn">Create Alert</button>
+            </div>
+
+            <div class="alerts-container">
+                <div class="card">
+                    <h3>Active Alerts</h3>
+                    <div id="activeAlerts"></div>
+                </div>
+                <div class="card">
+                    <h3>Triggered Alerts</h3>
+                    <div id="triggeredAlerts"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Analytics Section -->
+        <section id="analytics" class="dashboard-section">
+            <div class="section-header">
+                <h2>Financial Analytics</h2>
+                <select id="analyticsPeriod">
+                    <option value="3m">Last 3 Months</option>
+                    <option value="6m" selected>Last 6 Months</option>
+                    <option value="1y">Last Year</option>
+                    <option value="all">All Time</option>
+                </select>
+            </div>
+
+            <div class="analytics-grid">
+                <div class="card">
+                    <h3>Monthly Spending by Category</h3>
+                    <canvas id="spendingByCategoryChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Income vs Expenses Trend</h3>
+                    <canvas id="incomeExpensesTrendChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Savings Rate</h3>
+                    <canvas id="savingsRateChart"></canvas>
+                </div>
+                <div class="card">
+                    <h3>Net Worth Evolution</h3>
+                    <canvas id="netWorthEvolutionChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Investments Section -->
+        <section id="investments" class="dashboard-section">
+            <div class="section-header">
+                <h2>Investment Recommendations</h2>
+                <div class="risk-selector">
+                    <label>Risk Tolerance:</label>
+                    <select id="riskTolerance">
+                        <option value="conservative">Conservative</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="aggressive">Aggressive</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>AI-Powered Stock Recommendations</h3>
+                <div id="recommendationsGrid"></div>
+            </div>
+
+            <div class="card">
+                <h3>Market Overview</h3>
+                <div class="market-grid">
+                    <div class="market-index">
+                        <h4>S&P 500</h4>
+                        <div class="index-value" id="sp500">-</div>
+                        <span class="index-change" id="sp500Change">-</span>
+                    </div>
+                    <div class="market-index">
+                        <h4>NASDAQ</h4>
+                        <div class="index-value" id="nasdaq">-</div>
+                        <span class="index-change" id="nasdaqChange">-</span>
+                    </div>
+                    <div class="market-index">
+                        <h4>DOW JONES</h4>
+                        <div class="index-value" id="dow">-</div>
+                        <span class="index-change" id="dowChange">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Market News</h3>
+                <div id="marketNews"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modals -->
+    <div id="createGoalModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Create Financial Goal</h2>
+            <form id="createGoalForm">
+                <label>Goal Name:</label>
+                <input type="text" id="goalName" required>
+
+                <label>Goal Type:</label>
+                <select id="goalType" required>
+                    <option value="savings">Savings</option>
+                    <option value="investment">Investment</option>
+                    <option value="debt_payoff">Debt Payoff</option>
+                    <option value="emergency_fund">Emergency Fund</option>
+                    <option value="retirement">Retirement</option>
+                    <option value="other">Other</option>
+                </select>
+
+                <label>Target Amount ($):</label>
+                <input type="number" id="targetAmount" required>
+
+                <label>Current Amount ($):</label>
+                <input type="number" id="currentAmount" value="0">
+
+                <label>Target Date:</label>
+                <input type="date" id="targetDate" required>
+
+                <label>Priority:</label>
+                <select id="priority">
+                    <option value="low">Low</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="high">High</option>
+                </select>
+
+                <label>Description:</label>
+                <textarea id="goalDescription" rows="3"></textarea>
+
+                <button type="submit" class="btn-primary">Create Goal</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="createAlertModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Create Financial Alert</h2>
+            <form id="createAlertForm">
+                <label>Alert Type:</label>
+                <select id="alertType" required>
+                    <option value="price">Price Alert</option>
+                    <option value="portfolio">Portfolio Alert</option>
+                    <option value="balance">Account Balance Alert</option>
+                </select>
+
+                <label>Stock Symbol (for price alerts):</label>
+                <input type="text" id="alertSymbol" placeholder="e.g., AAPL">
+
+                <label>Condition:</label>
+                <select id="alertCondition" required>
+                    <option value="greater_than">Greater Than</option>
+                    <option value="less_than">Less Than</option>
+                    <option value="equal_to">Equal To</option>
+                </select>
+
+                <label>Value:</label>
+                <input type="number" id="alertValue" step="0.01" required>
+
+                <label>Message:</label>
+                <textarea id="alertMessage" rows="2" required></textarea>
+
+                <button type="submit" class="btn-primary">Create Alert</button>
+            </form>
+        </div>
+    </div>
+
+    <footer class="dashboard-footer">
+        <p>&copy; 2026 Blackbox AI Banking & Financial Services. Powered by NVIDIA Technology.</p>
+        <p>Real-time data integration with JPMorgan Chase, Alpha Vantage, and Yahoo Finance.</p>
+    </footer>
+
+    <script src="banking-control.js"></script>
+</body>
+</html>

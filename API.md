@@ -333,7 +333,7 @@ Content-Type: application/json
 
 ### Stock Quote
 ```http
-GET /api/financial/stock-quote?symbol=AAPL&source=alphaVantage
+GET /api/financial/stock/:symbol?source=alphaVantage
 Authorization: Bearer <token>
 ```
 
@@ -357,7 +357,7 @@ Authorization: Bearer <token>
 
 ### Financial Metrics
 ```http
-GET /api/financial/metrics?symbol=AAPL
+GET /api/financial/metrics/:symbol
 Authorization: Bearer <token>
 ```
 
@@ -377,9 +377,9 @@ Authorization: Bearer <token>
 }
 ```
 
-### Banking Transactions
+### Banking Transactions (Plaid)
 ```http
-GET /api/financial/banking?access_token=plaid_token&start_date=2024-01-01&end_date=2024-01-31
+GET /api/financial/banking/transactions?accessToken=plaid_token&startDate=2024-01-01&endDate=2024-01-31
 Authorization: Bearer <token>
 ```
 
@@ -399,29 +399,375 @@ Authorization: Bearer <token>
 }
 ```
 
-### Portfolio
+## 🏦 Banking & Financial Services
+
+### Dashboard Overview
 ```http
-GET /api/financial/portfolio?user_id=user123
+GET /api/banking/dashboard?accessToken=plaid_token
 Authorization: Bearer <token>
 ```
 
 **Response:**
 ```json
 {
-  "success": true,
-  "portfolio": {
-    "name": "My Portfolio",
+  "netWorth": 250000,
+  "accounts": {
+    "total": 125000,
+    "checking": 50000,
+    "savings": 75000,
+    "investment": 0,
+    "credit": -5000
+  },
+  "portfolios": {
+    "count": 2,
+    "totalValue": 150000,
+    "totalGainLoss": 15000
+  },
+  "goals": {
+    "count": 3,
+    "progress": [...],
+    "totalTarget": 100000,
+    "totalCurrent": 45000
+  },
+  "alerts": {
+    "active": 5
+  },
+  "lastUpdated": "2024-01-15T10:30:00Z"
+}
+```
+
+### Portfolio Management
+
+#### List Portfolios
+```http
+GET /api/banking/portfolios
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+[
+  {
+    "_id": "portfolio_123",
+    "name": "Growth Portfolio",
     "totalValue": 100000,
-    "holdings": [
-      {
-        "symbol": "AAPL",
-        "shares": 100,
-        "currentPrice": 150.25,
-        "marketValue": 15025
-      }
-    ]
+    "totalGainLoss": 10000,
+    "holdings": [...],
+    "lastUpdated": "2024-01-15T10:30:00Z"
+  }
+]
+```
+
+#### Create Portfolio
+```http
+POST /api/banking/portfolios
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Tech Portfolio",
+  "description": "Technology stocks portfolio",
+  "holdings": [
+    {
+      "symbol": "AAPL",
+      "shares": 100,
+      "averageCost": 150.00
+    }
+  ],
+  "cashPosition": 10000,
+  "benchmark": {
+    "symbol": "QQQ",
+    "name": "NASDAQ 100"
   }
 }
+```
+
+**Response:**
+```json
+{
+  "_id": "portfolio_456",
+  "name": "Tech Portfolio",
+  "totalValue": 25000,
+  "holdings": [...],
+  "created": "2024-01-15T10:30:00Z"
+}
+```
+
+#### Get Portfolio Performance
+```http
+GET /api/banking/portfolio/:portfolioId
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "current": {
+    "totalValue": 100000,
+    "totalGainLoss": 10000,
+    "totalGainLossPercent": 11.11
+  },
+  "holdings": [
+    {
+      "symbol": "AAPL",
+      "shares": 100,
+      "currentPrice": 150.25,
+      "marketValue": 15025,
+      "unrealizedGainLoss": 500,
+      "weight": 15.02
+    }
+  ],
+  "allocation": {
+    "stocks": 90000,
+    "cash": 10000,
+    "stocksPercent": 90,
+    "cashPercent": 10
+  },
+  "lastUpdated": "2024-01-15T10:30:00Z"
+}
+```
+
+### Transaction Analytics
+```http
+GET /api/banking/transactions?startDate=2024-01-01&endDate=2024-01-31
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "analytics": {
+    "totalIncome": 8000,
+    "totalExpenses": 5000,
+    "netCashFlow": 3000,
+    "categoryBreakdown": {
+      "income": 8000,
+      "expense": 5000
+    },
+    "monthlyTrend": {...},
+    "largestTransactions": [...]
+  },
+  "transactions": [...]
+}
+```
+
+### Account Balances
+```http
+GET /api/banking/accounts?accessToken=plaid_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "accounts": [...],
+  "balances": {
+    "checking": 50000,
+    "savings": 75000,
+    "investment": 0,
+    "credit": -5000,
+    "total": 120000
+  },
+  "lastUpdated": "2024-01-15T10:30:00Z"
+}
+```
+
+### Financial Goals
+
+#### List Goals
+```http
+GET /api/banking/goals
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+[
+  {
+    "_id": "goal_123",
+    "name": "Emergency Fund",
+    "type": "savings",
+    "targetAmount": 50000,
+    "currentAmount": 25000,
+    "targetDate": "2025-12-31",
+    "priority": "high",
+    "progress": {
+      "percentage": 50,
+      "remainingAmount": 25000,
+      "monthsRemaining": 12,
+      "projectedCompletionDate": "2025-11-15"
+    }
+  }
+]
+```
+
+#### Create Goal
+```http
+POST /api/banking/goals
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "House Down Payment",
+  "type": "savings",
+  "targetAmount": 100000,
+  "currentAmount": 20000,
+  "targetDate": "2026-06-30",
+  "priority": "high",
+  "description": "Save for house down payment"
+}
+```
+
+#### Add Contribution
+```http
+POST /api/banking/goals/:goalId/contribution
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "amount": 1000,
+  "description": "Monthly savings"
+}
+```
+
+### Financial Alerts
+
+#### List Alerts
+```http
+GET /api/banking/alerts
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+[
+  {
+    "_id": "alert_123",
+    "type": "price",
+    "symbol": "AAPL",
+    "condition": {
+      "operator": "greater_than",
+      "value": 200
+    },
+    "message": "AAPL crossed $200",
+    "isActive": true
+  }
+]
+```
+
+#### Create Alert
+```http
+POST /api/banking/alerts
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "type": "price",
+  "symbol": "TSLA",
+  "condition": {
+    "operator": "less_than",
+    "value": 150
+  },
+  "message": "TSLA dropped below $150"
+}
+```
+
+#### Check Alerts
+```http
+GET /api/banking/alerts/check
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "triggeredAlerts": [...]
+}
+```
+
+### Investment Recommendations
+```http
+GET /api/banking/investment-recommendations?risk=medium
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "recommendations": [
+    {
+      "symbol": "AAPL",
+      "companyName": "Apple Inc.",
+      "currentPrice": 175.50,
+      "changePercent": 1.25,
+      "marketCap": 2800000000000,
+      "peRatio": 28.5,
+      "metrics": {
+        "roe": 147.45,
+        "debtToEquity": 1.98,
+        "freeCashFlow": 100000000000
+      },
+      "score": 5,
+      "recommendation": "buy"
+    }
+  ],
+  "riskTolerance": "medium",
+  "timestamp": "2024-01-15T10:30:00Z"
+}
+```
+
+### Cash Flow Analysis
+```http
+GET /api/banking/cashflow?period=6m
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "monthly": {
+    "2024-01": {
+      "income": 8000,
+      "expenses": 5000,
+      "investments": 1000,
+      "net": 2000
+    }
+  },
+  "averages": {
+    "income": 8000,
+    "expenses": 5000,
+    "net": 3000,
+    "savingsRate": 37.5
+  },
+  "period": "6m",
+  "timestamp": "2024-01-15T10:30:00Z"
+}
+```
+
+### Market News
+```http
+GET /api/banking/news?symbols=AAPL,MSFT&categories=technology&limit=20
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+[
+  {
+    "title": "Apple announces new product",
+    "summary": "...",
+    "url": "https://...",
+    "source": "Reuters",
+    "publishedAt": "2024-01-15T10:00:00Z",
+    "symbols": ["AAPL"],
+    "categories": ["technology"],
+    "sentiment": {
+      "score": 0.8,
+      "label": "positive"
+    },
+    "importance": "high"
+  }
+]
 ```
 
 ## ☁️ NVIDIA Cloud Services

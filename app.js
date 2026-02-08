@@ -17,6 +17,7 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const { BankingServicesManager } = require('./banking-services');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -146,8 +147,9 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret';
 // In-memory user store (replace with database in production)
 const users = [];
 
-// Initialize Financial Data Manager
+// Initialize Financial Data Manager and Banking Services Manager
 const financialManager = new FinancialDataManager();
+const bankingManager = new BankingServicesManager();
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -1169,6 +1171,202 @@ async function getMarketNews(categories) {
 }
 
 
+
+// Banking & Financial Services API Endpoints
+
+// Dashboard Overview
+app.get('/api/banking/dashboard', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const accessToken = req.query.accessToken;
+
+        const metrics = await bankingManager.getDashboardMetrics(userId, accessToken);
+        res.json(metrics);
+    } catch (error) {
+        logError(error, req, 'Banking dashboard endpoint');
+        res.status(500).json({ error: 'Failed to fetch dashboard metrics', details: error.message });
+    }
+});
+
+// Portfolio Management Endpoints
+app.get('/api/banking/portfolios', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const portfolios = await bankingManager.getPortfolios(userId);
+        res.json(portfolios);
+    } catch (error) {
+        logError(error, req, 'Get portfolios endpoint');
+        res.status(500).json({ error: 'Failed to fetch portfolios', details: error.message });
+    }
+});
+
+app.post('/api/banking/portfolios', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const portfolio = await bankingManager.createPortfolio(userId, req.body);
+        res.status(201).json(portfolio);
+    } catch (error) {
+        logError(error, req, 'Create portfolio endpoint');
+        res.status(500).json({ error: 'Failed to create portfolio', details: error.message });
+    }
+});
+
+app.get('/api/banking/portfolio/:portfolioId', authenticateToken, async (req, res) => {
+    try {
+        const { portfolioId } = req.params;
+        const performance = await bankingManager.getPortfolioPerformance(portfolioId);
+        res.json(performance);
+    } catch (error) {
+        logError(error, req, 'Get portfolio performance endpoint');
+        res.status(500).json({ error: 'Failed to fetch portfolio performance', details: error.message });
+    }
+});
+
+// Transaction Analytics
+app.get('/api/banking/transactions', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const { startDate, endDate } = req.query;
+
+        const analytics = await bankingManager.getTransactionAnalytics(userId, startDate, endDate);
+        res.json({ analytics, transactions: analytics.largestTransactions });
+    } catch (error) {
+        logError(error, req, 'Transaction analytics endpoint');
+        res.status(500).json({ error: 'Failed to fetch transaction analytics', details: error.message });
+    }
+});
+
+// Account Balances
+app.get('/api/banking/accounts', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const balances = await bankingManager.getAccountBalances(userId, accessToken);
+        res.json(balances);
+    } catch (error) {
+        logError(error, req, 'Account balances endpoint');
+        res.status(500).json({ error: 'Failed to fetch account balances', details: error.message });
+    }
+});
+
+// Financial Goals Management
+app.get('/api/banking/goals', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const goals = await bankingManager.getGoals(userId);
+        res.json(goals);
+    } catch (error) {
+        logError(error, req, 'Get goals endpoint');
+        res.status(500).json({ error: 'Failed to fetch goals', details: error.message });
+    }
+});
+
+app.post('/api/banking/goals', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const goal = await bankingManager.createFinancialGoal(userId, req.body);
+        res.status(201).json(goal);
+    } catch (error) {
+        logError(error, req, 'Create goal endpoint');
+        res.status(500).json({ error: 'Failed to create goal', details: error.message });
+    }
+});
+
+app.post('/api/banking/goals/:goalId/contribution', authenticateToken, async (req, res) => {
+    try {
+        const { goalId } = req.params;
+        const { amount, description } = req.body;
+
+        const goal = await bankingManager.addGoalContribution(goalId, amount, description);
+        res.json(goal);
+    } catch (error) {
+        logError(error, req, 'Add goal contribution endpoint');
+        res.status(500).json({ error: 'Failed to add contribution', details: error.message });
+    }
+});
+
+// Financial Alerts
+app.get('/api/banking/alerts', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const alerts = await bankingManager.getAlerts(userId);
+        res.json(alerts);
+    } catch (error) {
+        logError(error, req, 'Get alerts endpoint');
+        res.status(500).json({ error: 'Failed to fetch alerts', details: error.message });
+    }
+});
+
+app.post('/api/banking/alerts', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const alert = await bankingManager.createAlert(userId, req.body);
+        res.status(201).json(alert);
+    } catch (error) {
+        logError(error, req, 'Create alert endpoint');
+        res.status(500).json({ error: 'Failed to create alert', details: error.message });
+    }
+});
+
+app.get('/api/banking/alerts/check', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const triggeredAlerts = await bankingManager.checkAlerts(userId);
+        res.json({ triggeredAlerts });
+    } catch (error) {
+        logError(error, req, 'Check alerts endpoint');
+        res.status(500).json({ error: 'Failed to check alerts', details: error.message });
+    }
+});
+
+// Investment Recommendations
+app.get('/api/banking/investment-recommendations', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const { risk = 'medium' } = req.query;
+
+        const recommendations = await bankingManager.getInvestmentRecommendations(userId, risk);
+        res.json(recommendations);
+    } catch (error) {
+        logError(error, req, 'Investment recommendations endpoint');
+        res.status(500).json({ error: 'Failed to fetch recommendations', details: error.message });
+    }
+});
+
+// Cash Flow Analysis
+app.get('/api/banking/cashflow', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const { period = '6m' } = req.query;
+
+        const cashflow = await bankingManager.getCashFlowAnalysis(userId, period);
+        res.json(cashflow);
+    } catch (error) {
+        logError(error, req, 'Cash flow analysis endpoint');
+        res.status(500).json({ error: 'Failed to fetch cash flow analysis', details: error.message });
+    }
+});
+
+// Market News
+app.get('/api/banking/news', authenticateToken, async (req, res) => {
+    try {
+        const { symbols, categories, limit = 20 } = req.query;
+
+        const symbolsArray = symbols ? symbols.split(',') : [];
+        const categoriesArray = categories ? categories.split(',') : [];
+
+        const news = await bankingManager.getMarketNews(symbolsArray, categoriesArray, parseInt(limit));
+        res.json(news);
+    } catch (error) {
+        logError(error, req, 'Market news endpoint');
+        res.status(500).json({ error: 'Failed to fetch market news', details: error.message });
+    }
+});
 
 // Apply error handling middleware (must be last)
 app.use(errorHandler);
