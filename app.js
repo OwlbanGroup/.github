@@ -362,6 +362,243 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// Endpoint for Plaid Liabilities data
+app.get('/api/financial/banking/liabilities', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        // Get user ID from JWT token
+        const userId = req.user.username; // Assuming username is stored in JWT
+
+        const liabilities = await financialManager.getLiabilities(accessToken, userId);
+
+        res.json({
+            liabilities: {
+                credit: liabilities.credit.map(cc => ({
+                    accountId: cc.accountId,
+                    aprs: cc.aprs,
+                    isOverdue: cc.isOverdue,
+                    lastPaymentAmount: cc.lastPaymentAmount,
+                    lastPaymentDate: cc.lastPaymentDate,
+                    lastStatementIssueDate: cc.lastStatementIssueDate,
+                    lastStatementBalance: cc.lastStatementBalance,
+                    minimumPaymentAmount: cc.minimumPaymentAmount,
+                    nextPaymentDueDate: cc.nextPaymentDueDate
+                })),
+                student: liabilities.student.map(loan => ({
+                    accountId: loan.accountId,
+                    accountNumber: loan.accountNumber,
+                    disbursementDates: loan.disbursementDates,
+                    expectedPayoffDate: loan.expectedPayoffDate,
+                    guarantor: loan.guarantor,
+                    interestRatePercentage: loan.interestRatePercentage,
+                    isOverdue: loan.isOverdue,
+                    lastPaymentAmount: loan.lastPaymentAmount,
+                    lastPaymentDate: loan.lastPaymentDate,
+                    lastStatementIssueDate: loan.lastStatementIssueDate,
+                    loanName: loan.loanName,
+                    loanStatus: loan.loanStatus,
+                    minimumPaymentAmount: loan.minimumPaymentAmount,
+                    nextPaymentDueDate: loan.nextPaymentDueDate,
+                    originationDate: loan.originationDate,
+                    originationPrincipalAmount: loan.originationPrincipalAmount,
+                    outstandingInterestAmount: loan.outstandingInterestAmount,
+                    paymentReferenceNumber: loan.paymentReferenceNumber,
+                    pslfStatus: loan.pslfStatus,
+                    repaymentPlan: loan.repaymentPlan,
+                    sequenceNumber: loan.sequenceNumber,
+                    servicerAddress: loan.servicerAddress,
+                    ytdInterestPaid: loan.ytdInterestPaid,
+                    ytdPrincipalPaid: loan.ytdPrincipalPaid
+                })),
+                mortgage: liabilities.mortgage.map(mortgage => ({
+                    accountId: mortgage.accountId,
+                    accountNumber: mortgage.accountNumber,
+                    currentLateFee: mortgage.currentLateFee,
+                    escrowBalance: mortgage.escrowBalance,
+                    hasPmi: mortgage.hasPmi,
+                    hasPrepaymentPenalty: mortgage.hasPrepaymentPenalty,
+                    interestRate: mortgage.interestRate,
+                    lastPaymentAmount: mortgage.lastPaymentAmount,
+                    lastPaymentDate: mortgage.lastPaymentDate,
+                    loanTerm: mortgage.loanTerm,
+                    loanTypeDescription: mortgage.loanTypeDescription,
+                    maturityDate: mortgage.maturityDate,
+                    nextMonthlyPayment: mortgage.nextMonthlyPayment,
+                    nextPaymentDueDate: mortgage.nextPaymentDueDate,
+                    originationDate: mortgage.originationDate,
+                    originationPrincipalAmount: mortgage.originationPrincipalAmount,
+                    pastDueAmount: mortgage.pastDueAmount,
+                    propertyAddress: mortgage.propertyAddress,
+                    ytdInterestPaid: mortgage.ytdInterestPaid,
+                    ytdPrincipalPaid: mortgage.ytdPrincipalPaid
+                }))
+            },
+            summary: liabilities.summary,
+            requestId: `req_${Date.now()}`
+        });
+    } catch (error) {
+        console.error('Error fetching liabilities:', error.message);
+        res.status(500).json({ error: 'Failed to fetch liabilities', details: error.message });
+    }
+});
+
+// Endpoint for getting liabilities summary only
+app.get('/api/financial/banking/liabilities/summary', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+
+        const summary = await financialManager.getLiabilitiesSummary(userId);
+
+        if (!summary) {
+            return res.status(404).json({ error: 'No liabilities data found for user' });
+        }
+
+        res.json({
+            summary: summary,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('Error fetching liabilities summary:', error.message);
+        res.status(500).json({ error: 'Failed to fetch liabilities summary', details: error.message });
+    }
+});
+
+// Webhook endpoint for Plaid
+app.post('/api/webhooks/plaid', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, item_id, error } = req.body;
+
+        logInfo(req, 'Plaid webhook received', { webhook_type, webhook_code, item_id });
+
+        // Handle different webhook types
+        switch (webhook_type) {
+            case 'LIABILITIES':
+                await handleLiabilitiesWebhook(webhook_code, item_id, req.body);
+                break;
+
+            case 'TRANSACTIONS':
+                await handleTransactionsWebhook(webhook_code, item_id, req.body);
+                break;
+
+            case 'ITEM':
+                await handleItemWebhook(webhook_code, item_id, req.body);
+                break;
+
+            case 'AUTH':
+                await handleAuthWebhook(webhook_code, item_id, req.body);
+                break;
+
+            default:
+                console.log(`Unhandled webhook type: ${webhook_type}`);
+        }
+
+        // Always return 200 to acknowledge receipt
+        res.status(200).json({ status: 'received' });
+    } catch (error) {
+        logError(error, req, 'Plaid webhook handler');
+        // Still return 200 to prevent retries for errors we can't handle
+        res.status(200).json({ status: 'error', message: error.message });
+    }
+});
+
+// Webhook handlers
+async function handleLiabilitiesWebhook(webhookCode, itemId, payload) {
+    console.log(`Handling LIABILITIES webhook: ${webhookCode} for item ${itemId}`);
+
+    switch (webhookCode) {
+        case 'DEFAULT_UPDATE':
+            // Liabilities data has been updated
+            console.log(`Liabilities updated for item ${itemId}`);
+            // Trigger a background job to refresh liabilities data
+            // In production, you would queue this job
+            // await refreshLiabilitiesForItem(itemId);
+            break;
+
+        case 'PRODUCT_READY':
+            // Liabilities product is ready for the item
+            console.log(`Liabilities product ready for item ${itemId}`);
+            break;
+
+        default:
+            console.log(`Unhandled LIABILITIES webhook code: ${webhookCode}`);
+    }
+}
+
+async function handleTransactionsWebhook(webhookCode, itemId, payload) {
+    console.log(`Handling TRANSACTIONS webhook: ${webhookCode} for item ${itemId}`);
+
+    switch (webhookCode) {
+        case 'DEFAULT_UPDATE':
+        case 'INITIAL_UPDATE':
+        case 'HISTORICAL_UPDATE':
+            console.log(`Transactions updated for item ${itemId}`);
+            // Trigger background job to sync transactions
+            break;
+
+        case 'TRANSACTIONS_REMOVED':
+            console.log(`Transactions removed for item ${itemId}`);
+            const removedTransactions = payload.removed_transactions || [];
+            // Handle removed transactions
+            break;
+
+        default:
+            console.log(`Unhandled TRANSACTIONS webhook code: ${webhookCode}`);
+    }
+}
+
+async function handleItemWebhook(webhookCode, itemId, payload) {
+    console.log(`Handling ITEM webhook: ${webhookCode} for item ${itemId}`);
+
+    switch (webhookCode) {
+        case 'ERROR':
+            console.error(`Item error for ${itemId}:`, payload.error);
+            // Handle item errors (e.g., relink required)
+            break;
+
+        case 'PENDING_EXPIRATION':
+            console.log(`Item ${itemId} access will expire soon`);
+            // Notify user to relink their account
+            break;
+
+        case 'USER_PERMISSION_REVOKED':
+            console.log(`User revoked permission for item ${itemId}`);
+            // Disable item in database
+            break;
+
+        case 'WEBHOOK_UPDATE_ACKNOWLEDGED':
+            console.log(`Webhook update acknowledged for item ${itemId}`);
+            break;
+
+        default:
+            console.log(`Unhandled ITEM webhook code: ${webhookCode}`);
+    }
+}
+
+async function handleAuthWebhook(webhookCode, itemId, payload) {
+    console.log(`Handling AUTH webhook: ${webhookCode} for item ${itemId}`);
+
+    switch (webhookCode) {
+        case 'DEFAULT_UPDATE':
+        case 'AUTOMATICALLY_VERIFIED':
+            console.log(`Auth data updated for item ${itemId}`);
+            // Trigger background job to sync auth data
+            break;
+
+        case 'VERIFICATION_EXPIRED':
+            console.log(`Auth verification expired for item ${itemId}`);
+            // Notify user to reverify
+            break;
+
+        default:
+            console.log(`Unhandled AUTH webhook code: ${webhookCode}`);
+    }
+}
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {

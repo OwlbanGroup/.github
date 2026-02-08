@@ -5,7 +5,16 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const {
+  StockQuote,
+  FinancialMetrics,
+  BankingTransaction,
+  MarketNews,
+  CreditCardLiability,
+  StudentLoanLiability,
+  MortgageLiability,
+  LiabilitiesSummary
+} = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -336,6 +345,14 @@ class PlaidService {
 
     return await this.makeRequest('/transactions/get', data);
   }
+
+  async getLiabilities(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/liabilities/get', data);
+  }
 }
 
 // Financial Data Manager
@@ -469,6 +486,233 @@ class FinancialDataManager {
 
   getRateLimitStatus() {
     return rateLimiters;
+  }
+
+  async getLiabilities(accessToken, userId) {
+    try {
+      const data = await this.plaid.getLiabilities(accessToken);
+
+      // Process and store credit card liabilities
+      const creditCards = [];
+      if (data.liabilities && data.liabilities.credit) {
+        for (const creditAccount of data.liabilities.credit) {
+          const creditData = {
+            accountId: creditAccount.account_id,
+            userId: userId,
+            aprs: creditAccount.aprs.map(apr => ({
+              aprPercentage: apr.apr_percentage,
+              aprType: apr.apr_type,
+              balanceSubjectToApr: apr.balance_subject_to_apr,
+              interestChargeAmount: apr.interest_charge_amount
+            })),
+            isOverdue: creditAccount.is_overdue,
+            lastPaymentAmount: creditAccount.last_payment_amount,
+            lastPaymentDate: creditAccount.last_payment_date ? new Date(creditAccount.last_payment_date) : null,
+            lastStatementIssueDate: creditAccount.last_statement_issue_date ? new Date(creditAccount.last_statement_issue_date) : null,
+            lastStatementBalance: creditAccount.last_statement_balance,
+            minimumPaymentAmount: creditAccount.minimum_payment_amount,
+            nextPaymentDueDate: creditAccount.next_payment_due_date ? new Date(creditAccount.next_payment_due_date) : null,
+            lastUpdated: new Date()
+          };
+
+          const saved = await CreditCardLiability.findOneAndUpdate(
+            { accountId: creditData.accountId, userId: userId },
+            creditData,
+            { upsert: true, new: true }
+          );
+
+          creditCards.push(saved);
+        }
+      }
+
+      // Process and store student loan liabilities
+      const studentLoans = [];
+      if (data.liabilities && data.liabilities.student) {
+        for (const loanAccount of data.liabilities.student) {
+          const loanData = {
+            accountId: loanAccount.account_id,
+            userId: userId,
+            accountNumber: loanAccount.account_number,
+            disbursementDates: loanAccount.disbursement_dates ? loanAccount.disbursement_dates.map(d => new Date(d)) : [],
+            expectedPayoffDate: loanAccount.expected_payoff_date ? new Date(loanAccount.expected_payoff_date) : null,
+            guarantor: loanAccount.guarantor,
+            interestRatePercentage: loanAccount.interest_rate_percentage,
+            isOverdue: loanAccount.is_overdue,
+            lastPaymentAmount: loanAccount.last_payment_amount,
+            lastPaymentDate: loanAccount.last_payment_date ? new Date(loanAccount.last_payment_date) : null,
+            lastStatementIssueDate: loanAccount.last_statement_issue_date ? new Date(loanAccount.last_statement_issue_date) : null,
+            loanName: loanAccount.loan_name,
+            loanStatus: loanAccount.loan_status ? {
+              type: loanAccount.loan_status.type,
+              endDate: loanAccount.loan_status.end_date ? new Date(loanAccount.loan_status.end_date) : null
+            } : null,
+            minimumPaymentAmount: loanAccount.minimum_payment_amount,
+            nextPaymentDueDate: loanAccount.next_payment_due_date ? new Date(loanAccount.next_payment_due_date) : null,
+            originationDate: loanAccount.origination_date ? new Date(loanAccount.origination_date) : null,
+            originationPrincipalAmount: loanAccount.origination_principal_amount,
+            outstandingInterestAmount: loanAccount.outstanding_interest_amount,
+            paymentReferenceNumber: loanAccount.payment_reference_number,
+            pslfStatus: loanAccount.pslf_status ? {
+              estimatedEligibilityDate: loanAccount.pslf_status.estimated_eligibility_date ? new Date(loanAccount.pslf_status.estimated_eligibility_date) : null,
+              paymentsMade: loanAccount.pslf_status.payments_made,
+              paymentsRemaining: loanAccount.pslf_status.payments_remaining
+            } : null,
+            repaymentPlan: loanAccount.repayment_plan ? {
+              type: loanAccount.repayment_plan.type,
+              description: loanAccount.repayment_plan.description
+            } : null,
+            sequenceNumber: loanAccount.sequence_number,
+            servicerAddress: loanAccount.servicer_address,
+            ytdInterestPaid: loanAccount.ytd_interest_paid,
+            ytdPrincipalPaid: loanAccount.ytd_principal_paid,
+            lastUpdated: new Date()
+          };
+
+          const saved = await StudentLoanLiability.findOneAndUpdate(
+            { accountId: loanData.accountId, userId: userId },
+            loanData,
+            { upsert: true, new: true }
+          );
+
+          studentLoans.push(saved);
+        }
+      }
+
+      // Process and store mortgage liabilities
+      const mortgages = [];
+      if (data.liabilities && data.liabilities.mortgage) {
+        for (const mortgageAccount of data.liabilities.mortgage) {
+          const mortgageData = {
+            accountId: mortgageAccount.account_id,
+            userId: userId,
+            accountNumber: mortgageAccount.account_number,
+            currentLateFee: mortgageAccount.current_late_fee,
+            escrowBalance: mortgageAccount.escrow_balance,
+            hasPmi: mortgageAccount.has_pmi,
+            hasPrepaymentPenalty: mortgageAccount.has_prepayment_penalty,
+            interestRate: mortgageAccount.interest_rate ? {
+              percentage: mortgageAccount.interest_rate.percentage,
+              type: mortgageAccount.interest_rate.type
+            } : null,
+            lastPaymentAmount: mortgageAccount.last_payment_amount,
+            lastPaymentDate: mortgageAccount.last_payment_date ? new Date(mortgageAccount.last_payment_date) : null,
+            loanTerm: mortgageAccount.loan_term,
+            loanTypeDescription: mortgageAccount.loan_type_description,
+            maturityDate: mortgageAccount.maturity_date ? new Date(mortgageAccount.maturity_date) : null,
+            nextMonthlyPayment: mortgageAccount.next_monthly_payment,
+            nextPaymentDueDate: mortgageAccount.next_payment_due_date ? new Date(mortgageAccount.next_payment_due_date) : null,
+            originationDate: mortgageAccount.origination_date ? new Date(mortgageAccount.origination_date) : null,
+            originationPrincipalAmount: mortgageAccount.origination_principal_amount,
+            pastDueAmount: mortgageAccount.past_due_amount,
+            propertyAddress: mortgageAccount.property_address,
+            ytdInterestPaid: mortgageAccount.ytd_interest_paid,
+            ytdPrincipalPaid: mortgageAccount.ytd_principal_paid,
+            lastUpdated: new Date()
+          };
+
+          const saved = await MortgageLiability.findOneAndUpdate(
+            { accountId: mortgageData.accountId, userId: userId },
+            mortgageData,
+            { upsert: true, new: true }
+          );
+
+          mortgages.push(saved);
+        }
+      }
+
+      // Calculate and update liabilities summary
+      const summary = {
+        userId: userId,
+        totalDebt: 0,
+        creditCards: {
+          totalBalance: 0,
+          totalMinimumPayment: 0,
+          numberOfAccounts: creditCards.length,
+          averageApr: 0
+        },
+        studentLoans: {
+          totalBalance: 0,
+          totalMinimumPayment: 0,
+          numberOfLoans: studentLoans.length,
+          averageInterestRate: 0,
+          totalYtdInterestPaid: 0,
+          totalYtdPrincipalPaid: 0
+        },
+        mortgages: {
+          totalBalance: 0,
+          totalMonthlyPayment: 0,
+          numberOfMortgages: mortgages.length,
+          totalPropertyValue: 0,
+          totalYtdInterestPaid: 0,
+          totalYtdPrincipalPaid: 0
+        },
+        lastUpdated: new Date()
+      };
+
+      // Calculate credit card totals
+      let totalApr = 0;
+      creditCards.forEach(cc => {
+        summary.creditCards.totalBalance += cc.lastStatementBalance || 0;
+        summary.creditCards.totalMinimumPayment += cc.minimumPaymentAmount || 0;
+        if (cc.aprs && cc.aprs.length > 0) {
+          totalApr += cc.aprs[0].aprPercentage || 0;
+        }
+      });
+      if (creditCards.length > 0) {
+        summary.creditCards.averageApr = totalApr / creditCards.length;
+      }
+
+      // Calculate student loan totals
+      let totalInterestRate = 0;
+      studentLoans.forEach(loan => {
+        summary.studentLoans.totalBalance += loan.originationPrincipalAmount || 0;
+        summary.studentLoans.totalMinimumPayment += loan.minimumPaymentAmount || 0;
+        summary.studentLoans.totalYtdInterestPaid += loan.ytdInterestPaid || 0;
+        summary.studentLoans.totalYtdPrincipalPaid += loan.ytdPrincipalPaid || 0;
+        totalInterestRate += loan.interestRatePercentage || 0;
+      });
+      if (studentLoans.length > 0) {
+        summary.studentLoans.averageInterestRate = totalInterestRate / studentLoans.length;
+      }
+
+      // Calculate mortgage totals
+      mortgages.forEach(mortgage => {
+        summary.mortgages.totalBalance += mortgage.originationPrincipalAmount || 0;
+        summary.mortgages.totalMonthlyPayment += mortgage.nextMonthlyPayment || 0;
+        summary.mortgages.totalYtdInterestPaid += mortgage.ytdInterestPaid || 0;
+        summary.mortgages.totalYtdPrincipalPaid += mortgage.ytdPrincipalPaid || 0;
+      });
+
+      summary.totalDebt = summary.creditCards.totalBalance +
+                         summary.studentLoans.totalBalance +
+                         summary.mortgages.totalBalance;
+
+      await LiabilitiesSummary.findOneAndUpdate(
+        { userId: userId },
+        summary,
+        { upsert: true, new: true }
+      );
+
+      return {
+        credit: creditCards,
+        student: studentLoans,
+        mortgage: mortgages,
+        summary: summary
+      };
+    } catch (error) {
+      console.error('Error fetching liabilities:', error.message);
+      throw error;
+    }
+  }
+
+  async getLiabilitiesSummary(userId) {
+    try {
+      const summary = await LiabilitiesSummary.findOne({ userId: userId });
+      return summary;
+    } catch (error) {
+      console.error('Error fetching liabilities summary:', error.message);
+      throw error;
+    }
   }
 }
 
