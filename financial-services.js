@@ -336,6 +336,72 @@ class PlaidService {
 
     return await this.makeRequest('/transactions/get', data);
   }
+
+  // Plaid Investments API Methods
+
+  /**
+   * Get investment holdings and securities
+   * @param {string} accessToken - Plaid access token
+   * @returns {Promise<Object>} Holdings and securities data
+   */
+  async getInvestmentHoldings(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/holdings/get', data);
+  }
+
+  /**
+   * Get investment transactions
+   * @param {string} accessToken - Plaid access token
+   * @param {string} startDate - Start date in YYYY-MM-DD format
+   * @param {string} endDate - End date in YYYY-MM-DD format
+   * @param {Object} options - Optional parameters
+   * @returns {Promise<Object>} Investment transactions data
+   */
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    const data = {
+      access_token: accessToken,
+      start_date: startDate,
+      end_date: endDate,
+      ...options
+    };
+
+    return await this.makeRequest('/investments/transactions/get', data);
+  }
+
+  /**
+   * Refresh investment data on-demand
+   * Requires add-on access - contact Plaid for access
+   * @param {string} accessToken - Plaid access token
+   * @returns {Promise<Object>} Refresh status
+   */
+  async refreshInvestments(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/refresh', data);
+  }
+
+  /**
+   * Create Link token for Investments product
+   * @param {string} userId - Unique user identifier
+   * @param {Array<string>} products - Products to enable (include 'investments')
+   * @returns {Promise<Object>} Link token response
+   */
+  async createInvestmentsLinkToken(userId, products = ['investments']) {
+    const data = {
+      user: { client_user_id: userId },
+      client_name: 'AI Dashboard',
+      products: products,
+      country_codes: ['US', 'CA'],
+      language: 'en'
+    };
+
+    return await this.makeRequest('/link/token/create', data);
+  }
 }
 
 // Financial Data Manager
@@ -469,6 +535,154 @@ class FinancialDataManager {
 
   getRateLimitStatus() {
     return rateLimiters;
+  }
+
+  // Investment-specific methods
+
+  /**
+   * Get investment holdings and securities with caching
+   * @param {string} accessToken - Plaid access token
+   * @returns {Promise<Object>} Holdings and securities data
+   */
+  async getInvestmentHoldings(accessToken) {
+    try {
+      const data = await this.plaid.getInvestmentHoldings(accessToken);
+
+      // Process and structure the data
+      const { holdings = [], securities = [], accounts = [] } = data;
+
+      // Map securities by security_id for easy lookup
+      const securitiesMap = {};
+      securities.forEach(security => {
+        securitiesMap[security.security_id] = security;
+      });
+
+      // Enrich holdings with security details
+      const enrichedHoldings = holdings.map(holding => {
+        const security = securitiesMap[holding.security_id] || {};
+        return {
+          ...holding,
+          security: {
+            name: security.name,
+            ticker: security.ticker_symbol,
+            type: security.type,
+            closePrice: security.close_price,
+            closePriceAsOf: security.close_price_as_of,
+            isin: security.isin,
+            cusip: security.cusip,
+            sedol: security.sedol
+          }
+        };
+      });
+
+      return {
+        holdings: enrichedHoldings,
+        securities,
+        accounts,
+        totalValue: holdings.reduce((sum, h) => sum + (h.institution_value || 0), 0),
+        timestamp: new Date()
+      };
+    } catch (error) {
+      console.error('Error fetching investment holdings:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get investment transactions with processing
+   * @param {string} accessToken - Plaid access token
+   * @param {string} startDate - Start date (YYYY-MM-DD)
+   * @param {string} endDate - End date (YYYY-MM-DD)
+   * @param {Object} options - Additional options
+   * @returns {Promise<Object>} Investment transactions data
+   */
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    try {
+      const data = await this.plaid.getInvestmentTransactions(accessToken, startDate, endDate, options);
+
+      const { investment_transactions = [], securities = [], accounts = [] } = data;
+
+      // Map securities by security_id for easy lookup
+      const securitiesMap = {};
+      securities.forEach(security => {
+        securitiesMap[security.security_id] = security;
+      });
+
+      // Enrich transactions with security details
+      const enrichedTransactions = investment_transactions.map(transaction => {
+        const security = securitiesMap[transaction.security_id] || {};
+        return {
+          ...transaction,
+          security: {
+            name: security.name,
+            ticker: security.ticker_symbol,
+            type: security.type
+          }
+        };
+      });
+
+      // Categorize transactions by type
+      const byType = enrichedTransactions.reduce((acc, txn) => {
+        const type = txn.type || 'other';
+        if (!acc[type]) acc[type] = [];
+        acc[type].push(txn);
+        return acc;
+      }, {});
+
+      // Calculate summary statistics
+      const summary = {
+        totalTransactions: enrichedTransactions.length,
+        byType: Object.keys(byType).reduce((acc, type) => {
+          acc[type] = byType[type].length;
+          return acc;
+        }, {}),
+        totalCashImpact: enrichedTransactions.reduce((sum, txn) => sum + (txn.amount || 0), 0),
+        dateRange: {
+          start: startDate,
+          end: endDate
+        }
+      };
+
+      return {
+        transactions: enrichedTransactions,
+        securities,
+        accounts,
+        summary,
+        timestamp: new Date()
+      };
+    } catch (error) {
+      console.error('Error fetching investment transactions:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Refresh investment data on-demand
+   * @param {string} accessToken - Plaid access token
+   * @returns {Promise<Object>} Refresh status
+   */
+  async refreshInvestmentData(accessToken) {
+    try {
+      return await this.plaid.refreshInvestments(accessToken);
+    } catch (error) {
+      console.error('Error refreshing investment data:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Create Link token for Investments
+   * @param {string} userId - User ID
+   * @param {Array<string>} products - Products to include
+   * @returns {Promise<Object>} Link token
+   */
+  async createInvestmentsLinkToken(userId, products = ['investments']) {
+    try {
+      return await this.plaid.createInvestmentsLinkToken(userId, products);
+    } catch (error) {
+      console.error('Error creating investments link token:', error.message);
+      throw error;
+    }
   }
 }
 
