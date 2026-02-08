@@ -1170,6 +1170,10 @@ async function getMarketNews(categories) {
 
 
 
+// Plaid Production Launch Checklist Routes
+const plaidChecklistRoutes = require('./plaid-checklist-routes');
+app.use('/api/plaid-checklist', authenticateToken, plaidChecklistRoutes);
+
 // Apply error handling middleware (must be last)
 app.use(errorHandler);
 
