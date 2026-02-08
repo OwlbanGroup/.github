@@ -5,7 +5,10 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const {
+  StockQuote, FinancialMetrics, BankingTransaction, MarketNews,
+  InvestmentSecurity, InvestmentHolding, InvestmentTransaction
+} = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -299,11 +302,11 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, products = ['transactions', 'accounts']) {
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
+      products: products,
       country_codes: ['US'],
       language: 'en'
     };
@@ -335,6 +338,30 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async getInvestmentHoldings(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/holdings/get', data);
+  }
+
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    const data = {
+      access_token: accessToken,
+      start_date: startDate,
+      end_date: endDate
+    };
+
+    if (options.count || options.offset) {
+      data.options = {};
+      if (options.count) data.options.count = options.count;
+      if (options.offset !== undefined) data.options.offset = options.offset;
+    }
+
+    return await this.makeRequest('/investments/transactions/get', data);
   }
 }
 
@@ -440,6 +467,153 @@ class FinancialDataManager {
       return data.transactions;
     } catch (error) {
       console.error('Error fetching banking transactions:', error.message);
+      throw error;
+    }
+  }
+
+  async getInvestmentHoldings(accessToken) {
+    try {
+      const data = await this.plaid.getInvestmentHoldings(accessToken);
+      const itemId = data.item ? data.item.item_id : null;
+
+      // Persist securities
+      if (data.securities && data.securities.length > 0) {
+        for (const security of data.securities) {
+          await InvestmentSecurity.findOneAndUpdate(
+            { securityId: security.security_id },
+            {
+              securityId: security.security_id,
+              name: security.name,
+              tickerSymbol: security.ticker_symbol,
+              type: security.type,
+              closePrice: security.close_price,
+              closePriceAsOf: security.close_price_as_of ? new Date(security.close_price_as_of) : null,
+              cusip: security.cusip,
+              isin: security.isin,
+              sedol: security.sedol,
+              institutionId: security.institution_id,
+              institutionSecurityId: security.institution_security_id,
+              isCashEquivalent: security.is_cash_equivalent,
+              isoCurrencyCode: security.iso_currency_code,
+              unofficialCurrencyCode: security.unofficial_currency_code,
+              proxySecurityId: security.proxy_security_id,
+              marketIdentifierCode: security.market_identifier_code,
+              optionContract: security.option_contract ? {
+                contractType: security.option_contract.contract_type,
+                expirationDate: security.option_contract.expiration_date,
+                strikePrice: security.option_contract.strike_price,
+                underlyingSecurityTicker: security.option_contract.underlying_security_ticker
+              } : null,
+              lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      // Persist holdings
+      if (data.holdings && data.holdings.length > 0) {
+        for (const holding of data.holdings) {
+          await InvestmentHolding.findOneAndUpdate(
+            { accountId: holding.account_id, securityId: holding.security_id },
+            {
+              accountId: holding.account_id,
+              securityId: holding.security_id,
+              costBasis: holding.cost_basis,
+              institutionPrice: holding.institution_price,
+              institutionPriceAsOf: holding.institution_price_as_of ? new Date(holding.institution_price_as_of) : null,
+              institutionValue: holding.institution_value,
+              isoCurrencyCode: holding.iso_currency_code,
+              unofficialCurrencyCode: holding.unofficial_currency_code,
+              quantity: holding.quantity,
+              vestedQuantity: holding.vested_quantity,
+              vestedValue: holding.vested_value,
+              itemId: itemId,
+              lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error fetching investment holdings:', error.message);
+      throw error;
+    }
+  }
+
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    try {
+      const data = await this.plaid.getInvestmentTransactions(accessToken, startDate, endDate, options);
+      const itemId = data.item ? data.item.item_id : null;
+
+      // Persist securities
+      if (data.securities && data.securities.length > 0) {
+        for (const security of data.securities) {
+          await InvestmentSecurity.findOneAndUpdate(
+            { securityId: security.security_id },
+            {
+              securityId: security.security_id,
+              name: security.name,
+              tickerSymbol: security.ticker_symbol,
+              type: security.type,
+              closePrice: security.close_price,
+              closePriceAsOf: security.close_price_as_of ? new Date(security.close_price_as_of) : null,
+              cusip: security.cusip,
+              isin: security.isin,
+              sedol: security.sedol,
+              institutionId: security.institution_id,
+              institutionSecurityId: security.institution_security_id,
+              isCashEquivalent: security.is_cash_equivalent,
+              isoCurrencyCode: security.iso_currency_code,
+              unofficialCurrencyCode: security.unofficial_currency_code,
+              proxySecurityId: security.proxy_security_id,
+              marketIdentifierCode: security.market_identifier_code,
+              optionContract: security.option_contract ? {
+                contractType: security.option_contract.contract_type,
+                expirationDate: security.option_contract.expiration_date,
+                strikePrice: security.option_contract.strike_price,
+                underlyingSecurityTicker: security.option_contract.underlying_security_ticker
+              } : null,
+              lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      // Persist investment transactions
+      if (data.investment_transactions && data.investment_transactions.length > 0) {
+        for (const txn of data.investment_transactions) {
+          await InvestmentTransaction.findOneAndUpdate(
+            { investmentTransactionId: txn.investment_transaction_id },
+            {
+              investmentTransactionId: txn.investment_transaction_id,
+              accountId: txn.account_id,
+              securityId: txn.security_id,
+              cancelTransactionId: txn.cancel_transaction_id,
+              amount: txn.amount,
+              date: new Date(txn.date),
+              fees: txn.fees,
+              isoCurrencyCode: txn.iso_currency_code,
+              unofficialCurrencyCode: txn.unofficial_currency_code,
+              name: txn.name,
+              price: txn.price,
+              quantity: txn.quantity,
+              subtype: txn.subtype,
+              type: txn.type,
+              itemId: itemId,
+              lastUpdated: new Date()
+            },
+            { upsert: true, new: true }
+          );
+        }
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error fetching investment transactions:', error.message);
       throw error;
     }
   }

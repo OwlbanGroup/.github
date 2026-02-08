@@ -399,6 +399,128 @@ Authorization: Bearer <token>
 }
 ```
 
+### Investment Holdings
+```http
+GET /api/financial/investments/holdings?accessToken=<plaid_access_token>
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "accounts": [
+    {
+      "account_id": "JqMLm4rJwpF6gMPJwBqdh9ZjjPvvpDcb7kDK1",
+      "balances": {
+        "available": null,
+        "current": 320.76,
+        "iso_currency_code": "USD",
+        "limit": null,
+        "unofficial_currency_code": null
+      },
+      "mask": "5555",
+      "name": "Plaid IRA",
+      "official_name": null,
+      "subtype": "ira",
+      "type": "investment"
+    }
+  ],
+  "holdings": [
+    {
+      "account_id": "JqMLm4rJwpF6gMPJwBqdh9ZjjPvvpDcb7kDK1",
+      "cost_basis": 0.01,
+      "institution_price": 0.011,
+      "institution_price_as_of": null,
+      "institution_value": 110,
+      "iso_currency_code": "USD",
+      "quantity": 10000,
+      "security_id": "8E4L9XLl6MudjEpwPAAgivmdZRdBPJuvMPlPb",
+      "unofficial_currency_code": null
+    }
+  ],
+  "securities": [
+    {
+      "close_price": 0.011,
+      "close_price_as_of": null,
+      "cusip": null,
+      "isin": null,
+      "iso_currency_code": "USD",
+      "name": "Nflx Feb 01'18 $355 Call",
+      "security_id": "8E4L9XLl6MudjEpwPAAgivmdZRdBPJuvMPlPb",
+      "ticker_symbol": "NFLX180201C00355000",
+      "type": "derivative"
+    }
+  ],
+  "item": { "item_id": "...", "institution_id": "ins_3" },
+  "request_id": "l68wb8zpS0hqmsJ"
+}
+```
+
+### Investment Transactions
+```http
+GET /api/financial/investments/transactions?accessToken=<plaid_access_token>&startDate=2025-03-01&endDate=2025-04-30&count=250&offset=0
+Authorization: Bearer <token>
+```
+
+**Query Parameters:**
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| accessToken | Yes | Plaid access token for the Item |
+| startDate | No | Start date (YYYY-MM-DD). Defaults to 2024-01-01 |
+| endDate | No | End date (YYYY-MM-DD). Defaults to today |
+| count | No | Number of transactions to return (max 500) |
+| offset | No | Number of transactions to skip for pagination |
+
+**Response:**
+```json
+{
+  "accounts": [ ... ],
+  "investment_transactions": [
+    {
+      "account_id": "rz99ex9ZQotvnjXdgQLEsR81e3ArPgulVWjGj",
+      "amount": -8.72,
+      "cancel_transaction_id": null,
+      "date": "2020-05-29",
+      "fees": 0,
+      "investment_transaction_id": "oq99Pz97joHQem4BNjXECev1E4B6L6sRzwANW",
+      "iso_currency_code": "USD",
+      "name": "INCOME DIV DIVIDEND RECEIVED",
+      "price": 0,
+      "quantity": 0,
+      "security_id": "eW4jmnjd6AtjxXVrjmj6SX1dNEdZp3Cy8RnRQ",
+      "subtype": "dividend",
+      "type": "cash",
+      "unofficial_currency_code": null
+    }
+  ],
+  "securities": [ ... ],
+  "item": { "item_id": "...", "institution_id": "ins_12" },
+  "total_investment_transactions": 2,
+  "request_id": "iv4q3ZlytOOthkv"
+}
+```
+
+### Create Link Token (with Investments support)
+```http
+POST /api/financial/banking/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user-abc",
+  "products": ["investments"]
+}
+```
+
+**Note:** Pass `"products": ["investments"]` to create a Link token that enables investment account connections. If `products` is omitted, defaults to `["transactions", "accounts"]`.
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-..."
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123
