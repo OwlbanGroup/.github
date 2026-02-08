@@ -28,6 +28,15 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Import route handlers
+const creditsRouter = require('./routes/credits');
+const supportRouter = require('./routes/support');
+const billingRouter = require('./routes/billing');
+const workflowsRouter = require('./routes/workflows');
+
+// Import credit tracking middleware
+const { protectWithCredits } = require('./middleware/creditTracking');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -570,7 +579,7 @@ const HF_API_KEY = process.env.HF_API_KEY || 'YOUR_HUGGINGFACE_API_KEY'; // Set 
 
 // Protected AI Endpoints
 // Text Generation
-app.post('/api/ai/text-generation', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/text-generation', authenticateToken, ...protectWithCredits('text-generation'), express.json(), async (req, res) => {
     try {
         const { prompt } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/gpt2', {
@@ -586,7 +595,7 @@ app.post('/api/ai/text-generation', authenticateToken, express.json(), async (re
 });
 
 // Image Generation (using Stable Diffusion)
-app.post('/api/ai/image-generation', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/image-generation', authenticateToken, ...protectWithCredits('image-generation'), express.json(), async (req, res) => {
     try {
         const { prompt } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/CompVis/stable-diffusion-v1-4', {
@@ -603,7 +612,7 @@ app.post('/api/ai/image-generation', authenticateToken, express.json(), async (r
 });
 
 // Code Completion
-app.post('/api/ai/code-completion', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/code-completion', authenticateToken, ...protectWithCredits('code-completion'), express.json(), async (req, res) => {
     try {
         const { code } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/microsoft/CodeGPT-small-py', {
@@ -619,7 +628,7 @@ app.post('/api/ai/code-completion', authenticateToken, express.json(), async (re
 });
 
 // Sentiment Analysis
-app.post('/api/ai/sentiment-analysis', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/sentiment-analysis', authenticateToken, ...protectWithCredits('sentiment-analysis'), express.json(), async (req, res) => {
     try {
         const { text } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/cardiffnlp/twitter-roberta-base-sentiment', {
@@ -639,7 +648,7 @@ const openai = new OpenAI({
 });
 
 // OpenAI Chat Completion
-app.post('/api/ai/openai-chat', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/openai-chat', authenticateToken, ...protectWithCredits('openai-chat'), express.json(), async (req, res) => {
     try {
         const { messages } = req.body;
         const completion = await openai.chat.completions.create({
@@ -653,7 +662,7 @@ app.post('/api/ai/openai-chat', authenticateToken, express.json(), async (req, r
 });
 
 // OpenAI Image Generation
-app.post('/api/ai/openai-image', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/openai-image', authenticateToken, ...protectWithCredits('openai-image'), express.json(), async (req, res) => {
     try {
         const { prompt } = req.body;
         const image = await openai.images.generate({
@@ -838,6 +847,12 @@ app.get('/api/nvidia/org', authenticateToken, async (req, res) => {
         res.status(500).json({ error: 'Failed to fetch NVIDIA organization info' });
     }
 });
+
+// Mount route handlers
+app.use('/api/credits', authenticateToken, creditsRouter);
+app.use('/api/support', authenticateToken, supportRouter);
+app.use('/api/billing', authenticateToken, billingRouter);
+app.use('/api/workflows', authenticateToken, workflowsRouter);
 
 // Prometheus metrics
 const register = new promClient.Registry();
