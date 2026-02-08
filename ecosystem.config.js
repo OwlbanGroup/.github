@@ -5,12 +5,13 @@ module.exports = {
     instances: 'max',
     exec_mode: 'cluster',
     env: {
-      NODE_ENV: 'production',
+      NODE_ENV: 'development',
       PORT: 3000
     },
     env_production: {
       NODE_ENV: 'production',
-      PORT: 3000
+      PORT: 3000,
+      NODE_OPTIONS: '--max-old-space-size=512'
     },
     error_file: './logs/err.log',
     out_file: './logs/out.log',
@@ -22,7 +23,10 @@ module.exports = {
     max_memory_restart: '1G',
     restart_delay: 4000,
     autorestart: true,
-    max_restarts: 5,
-    min_uptime: '10s'
+    max_restarts: 10,
+    min_uptime: '10s',
+    kill_timeout: 5000,
+    listen_timeout: 10000,
+    exp_backoff_restart_delay: 100
   }]
 };

@@ -9,6 +9,8 @@ const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 const http = require('http');
 const helmet = require('helmet');
+const cors = require('cors');
+const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const { createClient } = require('redis');
 const { PredictionServiceClient } = require('@google-cloud/aiplatform');
@@ -27,6 +29,11 @@ const {
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+
+// Import production config and new middleware
+const productionConfig = require('./config/production');
+const { requestId, securityHeaders, hppProtection } = require('./middleware/security');
+const { metricsMiddleware } = require('./middleware/metrics');
 
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
@@ -108,14 +115,36 @@ function findAvailablePort(startPort) {
 
 const port = process.env.PORT || 3000;
 
+// Trust proxy when behind reverse proxy (load balancer, nginx, etc.)
+if (productionConfig.security.trustProxy) {
+  app.set('trust proxy', 1);
+}
+
 // Middleware
-app.use(express.json());
+app.use(requestId);
+app.use(securityHeaders);
+app.use(compression(productionConfig.compression));
+app.use(cors({
+  origin: productionConfig.cors.allowedOrigins,
+  methods: productionConfig.cors.methods,
+  allowedHeaders: productionConfig.cors.allowedHeaders,
+  exposedHeaders: productionConfig.cors.exposedHeaders,
+  credentials: productionConfig.cors.credentials,
+  maxAge: productionConfig.cors.maxAge
+}));
+app.use(express.json({ limit: productionConfig.security.bodyLimit }));
+app.use(express.urlencoded({ extended: true, limit: productionConfig.security.bodyLimit }));
+app.use(hppProtection);
 app.use(helmet()); // Security headers
+app.use(metricsMiddleware);
 
 // Rate limiting
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100 // limit each IP to 100 requests per windowMs
+    windowMs: productionConfig.rateLimit.windowMs,
+    max: productionConfig.rateLimit.max,
+    standardHeaders: productionConfig.rateLimit.standardHeaders,
+    legacyHeaders: productionConfig.rateLimit.legacyHeaders,
+    message: productionConfig.rateLimit.message
 });
 app.use(limiter);
 
@@ -839,24 +868,19 @@ app.get('/api/nvidia/org', authenticateToken, async (req, res) => {
     }
 });
 
-// Prometheus metrics
-const register = new promClient.Registry();
-promClient.collectDefaultMetrics({ register });
-const httpRequestDuration = new promClient.Histogram({
-    name: 'http_request_duration_seconds',
-    help: 'Duration of HTTP requests in seconds',
-    labelNames: ['method', 'route', 'status_code'],
-    buckets: [0.1, 0.5, 1, 2, 5]
-});
-register.registerMetric(httpRequestDuration);
+// Prometheus metrics — collect default Node.js metrics on the global registry
+promClient.collectDefaultMetrics();
 
-// Metrics endpoint
-app.get('/metrics', (req, res) => {
-    res.set('Content-Type', register.contentType);
-    register.metrics().then(metrics => res.end(metrics)).catch(error => {
+// Metrics endpoint (serves all registered metrics including middleware/metrics.js counters)
+app.get('/metrics', async (req, res) => {
+    try {
+        res.set('Content-Type', promClient.register.contentType);
+        const metrics = await promClient.register.metrics();
+        res.end(metrics);
+    } catch (error) {
         logError(error, req, 'Metrics endpoint');
         res.status(500).json({ error: 'Failed to retrieve metrics' });
-    });
+    }
 });
 
 // Docker integration
@@ -1170,18 +1194,11 @@ async function getMarketNews(categories) {
 
 
 
+// 404 handler for undefined routes (must be before error handler)
+app.use(notFoundHandler);
+
 // Apply error handling middleware (must be last)
 app.use(errorHandler);
-
-// 404 handler for undefined routes
-app.use('*', (req, res) => {
-    res.status(404).json({
-        error: 'Route not found',
-        path: req.originalUrl,
-        method: req.method,
-        timestamp: new Date().toISOString()
-    });
-});
 
 // Start server
 async function startServer() {
@@ -1201,22 +1218,54 @@ async function startServer() {
             console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
         });
 
-        // Handle server shutdown gracefully
-        process.on('SIGTERM', () => {
-            console.log('SIGTERM received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
-                process.exit(0);
-            });
-        });
+        // Graceful shutdown handler
+        const gracefulShutdown = async (signal) => {
+            console.log(`\n${signal} received. Starting graceful shutdown...`);
 
-        process.on('SIGINT', () => {
-            console.log('SIGINT received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
+            const shutdownTimeout = setTimeout(() => {
+                console.error('Graceful shutdown timed out, forcing exit');
+                process.exit(1);
+            }, productionConfig.gracefulShutdown.timeoutMs);
+
+            try {
+                // 1. Stop accepting new connections
+                server.close(() => {
+                    console.log('✅ HTTP server closed');
+                });
+
+                // 2. Close Socket.IO connections
+                io.close(() => {
+                    console.log('✅ Socket.IO connections closed');
+                });
+
+                // 3. Close Redis connection
+                try {
+                    await redisClient.quit();
+                    console.log('✅ Redis connection closed');
+                } catch (err) {
+                    console.warn('⚠️ Redis disconnect error:', err.message);
+                }
+
+                // 4. Close MongoDB connection
+                try {
+                    await mongoose.connection.close();
+                    console.log('✅ MongoDB connection closed');
+                } catch (err) {
+                    console.warn('⚠️ MongoDB disconnect error:', err.message);
+                }
+
+                clearTimeout(shutdownTimeout);
+                console.log('Graceful shutdown complete');
                 process.exit(0);
-            });
-        });
+            } catch (error) {
+                console.error('Error during graceful shutdown:', error);
+                clearTimeout(shutdownTimeout);
+                process.exit(1);
+            }
+        };
+
+        process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+        process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
     } catch (error) {
         console.error('❌ Failed to start server:', error);

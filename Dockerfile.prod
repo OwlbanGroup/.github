@@ -1,8 +1,8 @@
 # Multi-stage build for production optimization
 FROM node:18-alpine AS base
 
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
+# Install dumb-init for proper signal handling and curl for healthcheck
+RUN apk add --no-cache dumb-init curl
 
 # Create app directory
 WORKDIR /app
@@ -19,11 +19,12 @@ RUN npm ci --only=production && npm cache clean --force
 # Production stage
 FROM base AS production
 ENV NODE_ENV=production
+ENV NODE_OPTIONS="--max-old-space-size=512"
 
 # Copy dependencies from deps stage
 COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 
-# Copy application code
+# Copy application code (respects .dockerignore)
 COPY --chown=nextjs:nodejs . .
 
 # Create logs directory with proper permissions
@@ -32,9 +33,9 @@ RUN mkdir -p logs && chown -R nextjs:nodejs logs
 # Switch to non-root user
 USER nextjs
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node healthcheck.js || exit 1
+# Health check using curl against the health endpoint
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD curl -f http://localhost:3000/health || exit 1
 
 # Expose port
 EXPOSE 3000
