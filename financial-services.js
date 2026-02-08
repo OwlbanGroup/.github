@@ -299,16 +299,49 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, options = {}) {
+    const {
+      products = ['transactions', 'accounts'],
+      countryCodes = ['US'],
+      language = 'en',
+      accountFilters = null,
+      redirectUri = null,
+      webhook = null
+    } = options;
+
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
-      country_codes: ['US'],
-      language: 'en'
+      products,
+      country_codes: countryCodes,
+      language
     };
 
+    // Add optional parameters if provided
+    if (accountFilters) {
+      data.account_filters = accountFilters;
+    }
+    if (redirectUri) {
+      data.redirect_uri = redirectUri;
+    }
+    if (webhook) {
+      data.webhook = webhook;
+    }
+
     return await this.makeRequest('/link/token/create', data);
+  }
+
+  async createLinkTokenForBalance(userId, options = {}) {
+    // Create Link token specifically for Balance with Signal
+    return await this.createLinkToken(userId, {
+      products: ['signal', 'auth'],
+      accountFilters: {
+        depository: {
+          account_subtypes: ['checking', 'savings']
+        }
+      },
+      ...options
+    });
   }
 
   async exchangePublicToken(publicToken) {
@@ -335,6 +368,77 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async getAccountsBalance(accessToken, accountIds = null) {
+    // Get real-time balance data for accounts
+    const data = {
+      access_token: accessToken
+    };
+
+    if (accountIds && accountIds.length > 0) {
+      data.options = {
+        account_ids: accountIds
+      };
+    }
+
+    return await this.makeRequest('/accounts/balance/get', data);
+  }
+
+  async evaluateSignal(accessToken, accountId, amount, options = {}) {
+    // Use Signal to evaluate a proposed ACH transaction
+    const {
+      userPresent = true,
+      clientTransactionId = null,
+      isRecurring = false,
+      defaultUpdate = null
+    } = options;
+
+    const data = {
+      access_token: accessToken,
+      account_id: accountId,
+      client_transaction_id: clientTransactionId || `tx_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+      amount,
+      user_present: userPresent,
+      client_user_id: accessToken // In production, use actual user ID
+    };
+
+    // Add optional parameters
+    if (isRecurring) {
+      data.is_recurring = isRecurring;
+    }
+    if (defaultUpdate) {
+      data.default_update = defaultUpdate;
+    }
+
+    return await this.makeRequest('/signal/evaluate', data);
+  }
+
+  async reportSignalReturn(accessToken, clientTransactionId, returnCode) {
+    // Report ACH return to help improve Signal accuracy
+    const data = {
+      access_token: accessToken,
+      client_transaction_id: clientTransactionId,
+      return_code: returnCode
+    };
+
+    return await this.makeRequest('/signal/return/report', data);
+  }
+
+  async reportSignalDecision(accessToken, clientTransactionId, initiated, daysUntilInitiated = null) {
+    // Report decision made on the transaction
+    const data = {
+      access_token: accessToken,
+      client_transaction_id: clientTransactionId,
+      initiated,
+      amount_instantly_available: null
+    };
+
+    if (daysUntilInitiated !== null) {
+      data.days_until_initiated = daysUntilInitiated;
+    }
+
+    return await this.makeRequest('/signal/decision/report', data);
   }
 }
 

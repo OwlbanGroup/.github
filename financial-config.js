@@ -53,6 +53,25 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    // Balance product configuration
+    balance: {
+      // Supported products: signal, auth (do NOT include 'balance' in products array)
+      products: ['signal', 'auth'],
+      // Balance has higher latency: p50 ~3s, p95 ~11s
+      timeout: 15000, // 15 seconds for balance requests
+      // Account filters for Balance use cases
+      defaultAccountFilters: {
+        depository: {
+          account_subtypes: ['checking', 'savings']
+        }
+      },
+      // Signal risk thresholds (configurable)
+      riskThresholds: {
+        low: 0.2,      // < 0.2 = low risk
+        medium: 0.5,   // 0.2-0.5 = medium risk
+        high: 0.7      // > 0.5 = high risk
+      }
     }
   },
 

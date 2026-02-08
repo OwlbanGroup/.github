@@ -424,6 +424,171 @@ Authorization: Bearer <token>
 }
 ```
 
+### Plaid Link Token (Balance)
+```http
+POST /api/financial/banking/link-token/balance
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user123",
+  "redirectUri": "https://your-app.com/oauth-callback",
+  "webhook": "https://your-app.com/plaid-webhook"
+}
+```
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-abc123...",
+  "expiration": "2024-01-15T12:00:00Z",
+  "requestId": "req_abc123"
+}
+```
+
+**Note:** This endpoint creates a Link token specifically for Plaid Balance integration using Signal and Auth products. The `balance` product should NOT be included in the products array.
+
+### Signal Evaluate (Balance + Risk Assessment)
+```http
+POST /api/financial/banking/signal/evaluate
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-abc123...",
+  "accountId": "account_123",
+  "amount": 500.00,
+  "userPresent": true,
+  "isRecurring": false,
+  "clientTransactionId": "tx_custom_123"
+}
+```
+
+**Response:**
+```json
+{
+  "requestId": "req_abc123",
+  "scores": {
+    "customer_initiated_return_risk": 0.15,
+    "bank_initiated_return_risk": 0.08
+  },
+  "coreAttributes": {
+    "balance": {
+      "current": 2500.50,
+      "available": 2300.00,
+      "iso_currency_code": "USD"
+    }
+  },
+  "balance": {
+    "current": 2500.50,
+    "available": 2300.00,
+    "iso_currency_code": "USD"
+  },
+  "riskAssessment": {
+    "riskLevel": "low",
+    "recommendation": "approve"
+  },
+  "clientTransactionId": "tx_custom_123"
+}
+```
+
+**Description:** This endpoint performs real-time balance extraction and evaluates ACH transaction risk using Plaid Signal. It returns both balance information and risk scores to help make informed decisions about transaction approval.
+
+**Latency:** p50 ~3s, p95 ~11s
+
+### Accounts Balance Get
+```http
+POST /api/financial/banking/balance/get
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-abc123...",
+  "accountIds": ["account_123", "account_456"]
+}
+```
+
+**Response:**
+```json
+{
+  "requestId": "req_abc123",
+  "accounts": [
+    {
+      "accountId": "account_123",
+      "name": "Plaid Checking",
+      "officialName": "Plaid Gold Standard 0% Interest Checking",
+      "type": "depository",
+      "subtype": "checking",
+      "balances": {
+        "current": 2500.50,
+        "available": 2300.00,
+        "limit": null,
+        "isoCurrencyCode": "USD",
+        "unofficialCurrencyCode": null
+      },
+      "mask": "0000"
+    }
+  ],
+  "item": {
+    "itemId": "item_123",
+    "institutionId": "ins_123",
+    "availableProducts": ["balance", "auth", "transactions"],
+    "billedProducts": ["signal", "auth"]
+  }
+}
+```
+
+**Description:** This endpoint retrieves real-time balance data for accounts. It's recommended for non-ACH use cases (e.g., PFM apps, treasury management) or non-US accounts. For ACH transaction risk evaluation, use `/signal/evaluate` instead.
+
+**Latency:** p50 ~3s, p95 ~11s
+
+### Report Signal Decision
+```http
+POST /api/financial/banking/signal/decision/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-abc123...",
+  "clientTransactionId": "tx_custom_123",
+  "initiated": true,
+  "daysUntilInitiated": 0
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req_abc123"
+}
+```
+
+**Description:** Report your decision on a transaction that was evaluated using `/signal/evaluate`. This helps improve Signal's accuracy over time.
+
+### Report ACH Return
+```http
+POST /api/financial/banking/signal/return/report
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-abc123...",
+  "clientTransactionId": "tx_custom_123",
+  "returnCode": "R01"
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "requestId": "req_abc123"
+}
+```
+
+**Description:** Report ACH returns to Plaid to help improve Signal's predictive models. Common return codes include R01 (insufficient funds), R02 (account closed), R03 (no account), etc.
+
 ## ☁️ NVIDIA Cloud Services
 
 ### List Models

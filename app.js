@@ -325,7 +325,7 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
     }
 });
 
-// Endpoint for Plaid Link token creation
+// Endpoint for Plaid Link token creation (standard)
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {
         const { userId } = req.body;
@@ -339,6 +339,31 @@ app.post('/api/financial/banking/link-token', authenticateToken, async (req, res
     } catch (error) {
         console.error('Error creating link token:', error.message);
         res.status(500).json({ error: 'Failed to create link token', details: error.message });
+    }
+});
+
+// Endpoint for Plaid Link token creation for Balance (with Signal)
+app.post('/api/financial/banking/link-token/balance', authenticateToken, async (req, res) => {
+    try {
+        const { userId, redirectUri, webhook } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: 'User ID required' });
+        }
+
+        const options = {};
+        if (redirectUri) options.redirectUri = redirectUri;
+        if (webhook) options.webhook = webhook;
+
+        const linkToken = await financialManager.plaid.createLinkTokenForBalance(userId, options);
+        res.json({
+            linkToken: linkToken.link_token,
+            expiration: linkToken.expiration,
+            requestId: linkToken.request_id
+        });
+    } catch (error) {
+        console.error('Error creating balance link token:', error.message);
+        res.status(500).json({ error: 'Failed to create balance link token', details: error.message });
     }
 });
 
@@ -359,6 +384,199 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Endpoint for Signal evaluation (Balance with risk assessment)
+app.post('/api/financial/banking/signal/evaluate', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, accountId, amount, userPresent, isRecurring, clientTransactionId } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+        if (!accountId) {
+            return res.status(400).json({ error: 'Account ID required' });
+        }
+        if (amount === undefined || amount === null) {
+            return res.status(400).json({ error: 'Transaction amount required' });
+        }
+
+        const options = {
+            userPresent: userPresent !== undefined ? userPresent : true,
+            isRecurring: isRecurring || false,
+            clientTransactionId: clientTransactionId || null
+        };
+
+        const signalResponse = await financialManager.plaid.evaluateSignal(
+            accessToken,
+            accountId,
+            amount,
+            options
+        );
+
+        // Extract balance information and risk scores
+        const response = {
+            requestId: signalResponse.request_id,
+            scores: signalResponse.scores,
+            coreAttributes: signalResponse.core_attributes,
+            balance: {
+                current: signalResponse.core_attributes?.balance?.current || null,
+                available: signalResponse.core_attributes?.balance?.available || null,
+                iso_currency_code: signalResponse.core_attributes?.balance?.iso_currency_code || 'USD'
+            },
+            riskAssessment: {
+                // Map Signal scores to recommended actions
+                riskLevel: this.determineRiskLevel(signalResponse.scores),
+                recommendation: this.getRecommendation(signalResponse.scores)
+            },
+            clientTransactionId: signalResponse.client_transaction_id
+        };
+
+        res.json(response);
+    } catch (error) {
+        console.error('Error evaluating signal:', error.message);
+        res.status(500).json({ error: 'Failed to evaluate signal', details: error.message });
+    }
+});
+
+// Helper function to determine risk level from Signal scores
+function determineRiskLevel(scores) {
+    if (!scores || !scores.customer_initiated_return_risk) {
+        return 'unknown';
+    }
+
+    const returnRisk = scores.customer_initiated_return_risk;
+
+    if (returnRisk >= 0.7) return 'high';
+    if (returnRisk >= 0.4) return 'medium';
+    return 'low';
+}
+
+// Helper function to get recommendation based on scores
+function getRecommendation(scores) {
+    if (!scores) {
+        return 'review';
+    }
+
+    const returnRisk = scores.customer_initiated_return_risk || 0;
+
+    if (returnRisk < 0.2) {
+        return 'approve';
+    } else if (returnRisk < 0.5) {
+        return 'review';
+    } else {
+        return 'decline';
+    }
+}
+
+// Endpoint to report Signal decision
+app.post('/api/financial/banking/signal/decision/report', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, clientTransactionId, initiated, daysUntilInitiated } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+        if (!clientTransactionId) {
+            return res.status(400).json({ error: 'Client transaction ID required' });
+        }
+        if (initiated === undefined || initiated === null) {
+            return res.status(400).json({ error: 'Initiated status required' });
+        }
+
+        const decisionResponse = await financialManager.plaid.reportSignalDecision(
+            accessToken,
+            clientTransactionId,
+            initiated,
+            daysUntilInitiated
+        );
+
+        res.json({
+            success: true,
+            requestId: decisionResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error reporting signal decision:', error.message);
+        res.status(500).json({ error: 'Failed to report signal decision', details: error.message });
+    }
+});
+
+// Endpoint to report ACH return
+app.post('/api/financial/banking/signal/return/report', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, clientTransactionId, returnCode } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+        if (!clientTransactionId) {
+            return res.status(400).json({ error: 'Client transaction ID required' });
+        }
+        if (!returnCode) {
+            return res.status(400).json({ error: 'Return code required' });
+        }
+
+        const returnResponse = await financialManager.plaid.reportSignalReturn(
+            accessToken,
+            clientTransactionId,
+            returnCode
+        );
+
+        res.json({
+            success: true,
+            requestId: returnResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error reporting signal return:', error.message);
+        res.status(500).json({ error: 'Failed to report signal return', details: error.message });
+    }
+});
+
+// Endpoint for /accounts/balance/get (alternative to Signal evaluation)
+app.post('/api/financial/banking/balance/get', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, accountIds } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const balanceResponse = await financialManager.plaid.getAccountsBalance(
+            accessToken,
+            accountIds || null
+        );
+
+        // Format the response to include balance information
+        const accounts = balanceResponse.accounts.map(account => ({
+            accountId: account.account_id,
+            name: account.name,
+            officialName: account.official_name,
+            type: account.type,
+            subtype: account.subtype,
+            balances: {
+                current: account.balances.current,
+                available: account.balances.available,
+                limit: account.balances.limit,
+                isoCurrencyCode: account.balances.iso_currency_code,
+                unofficialCurrencyCode: account.balances.unofficial_currency_code
+            },
+            mask: account.mask
+        }));
+
+        res.json({
+            requestId: balanceResponse.request_id,
+            accounts,
+            item: {
+                itemId: balanceResponse.item.item_id,
+                institutionId: balanceResponse.item.institution_id,
+                availableProducts: balanceResponse.item.available_products,
+                billedProducts: balanceResponse.item.billed_products
+            }
+        });
+    } catch (error) {
+        console.error('Error getting account balance:', error.message);
+        res.status(500).json({ error: 'Failed to get account balance', details: error.message });
     }
 });
 
