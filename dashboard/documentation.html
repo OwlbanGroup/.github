@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.P. Morgan Payments - Developer Documentation</title>
+    <link rel="stylesheet" href="documentation.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">J.P. Morgan Payments</div>
+            <div class="nav-links">
+                <a href="#products">Products</a>
+                <a href="#solutions">Solutions</a>
+                <a href="#coming-soon">Coming Soon</a>
+                <a href="#resources">Resources</a>
+                <a href="#contact">Contact</a>
+                <a href="index.html" class="nav-dashboard">Dashboard</a>
+            </div>
+        </div>
+    </nav>
+
+    <main>
+        <section class="hero">
+            <div class="hero-content">
+                <h1>Documentation</h1>
+                <p class="hero-subtitle">Start building now</p>
+                <p class="hero-description">All the guides, explainers and references you need to start building right now.</p>
+            </div>
+        </section>
+
+        <section class="quick-start">
+            <div class="container">
+                <h2>Quick start</h2>
+                <h3>Retrieve your access token</h3>
+                <div class="code-block">
+                    <div class="code-header">
+                        <span class="code-language">Curl</span>
+                        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+                    </div>
+                    <pre><code>curl --request POST "&lt;Access token URL&gt;"
+ --user "&lt;Client ID&gt;:&lt;Client secret&gt;"
+ --data grant_type=client_credentials
+ --data scope=jpm:payments:sandbox</code></pre>
+                </div>
+                <div class="quick-links">
+                    <a href="#api-references" class="quick-link-btn">API references</a>
+                    <a href="#support" class="quick-link-btn">Support</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="featured-guides">
+            <div class="container">
+                <h2>Featured Guides</h2>
+                <div class="guides-grid">
+                    <div class="guide-card">
+                        <h3>Drop-in checkout</h3>
+                        <p>Easily accept payments in your application with a pre-built, customizable UI.</p>
+                    </div>
+                    <div class="guide-card">
+                        <h3>Checkout Hosted Pay Page</h3>
+                        <p>Make PCI compliance simple with a secure J.P. Morgan hosted payment page.</p>
+                    </div>
+                    <div class="guide-card">
+                        <h3>Tokenization</h3>
+                        <p>Replace sensitive card data with a unique token that retains all the essential information without compromising security.</p>
+                    </div>
+                    <div class="guide-card">
+                        <h3>Custom Reports</h3>
+                        <p>Customize data reports to fit your needs, run reports at any time, and follow the report generation statuses in real-time.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="products">
+            <div class="container">
+                <h2>Browse Our Products</h2>
+                <div class="product-filter">
+                    <button class="filter-btn active" onclick="filterProducts('all')">All products</button>
+                    <button class="filter-btn" onclick="filterProducts('highlighted')">Highlighted</button>
+                </div>
+                <div class="products-grid">
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>3-D Secure</h3>
+                        <p>Prepare, perform, and monitor 3-D Secure authentications for consumer payments, offering both seamless and challenge-based experiences.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Account Updater</h3>
+                        <p>Request and retrieve the latest card account credentials for your consumers, helping you keep stored and recurring payment information up to date.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Blockchain Deposit Account Balances</h3>
+                        <p>Retrieve current and historical balances for your eligible accounts, with support for pagination and flexible date range queries.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Checkout</h3>
+                        <p>Create and manage checkout sessions, accept payments, and generate shareable payment links, all in one streamlined interface for your commerce experience.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Checks</h3>
+                        <p>Retrieve detailed check information and images using flexible search criteria such as account number, check number, date, amount, payee, and status filters.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Consumer Profile</h3>
+                        <p>Create, retrieve, update, and delete consumer profiles, as well as manage associated addresses, payment methods, and communication details for each profile.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Embedded Payments</h3>
+                        <p>Integrate account management and payout services into your platform using our API resources, designed as logical components for easy ecosystem development.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Global Payments</h3>
+                        <p>Streamline global payment operations by initiating, tracking, and managing various payment types across international markets through a unified interface.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Global Payments 2</h3>
+                        <div class="product-beta">Beta</div>
+                        <p>Initiate, track, and manage a wide range of payment types and returns across multiple currencies and geographies through a single, consistent interface.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>In-Store Payments</h3>
+                        <p>Enable card-present payments to accept physical cards and digital wallets. Benefit from encrypted card data transmission, superior fraud prevention, and fast checkout times.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>J.P. Morgan Concourse™</h3>
+                        <p>Manage global multi-currency transactions, including counterparties, users, external accounts, invoices, payables, and payment status.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Notifications</h3>
+                        <p>Subscribe to and receive real-time notifications for important events like payments, disputes, refunds, and account updates in the form of webhooks and emails.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Online Payments</h3>
+                        <p>Manage every step of card-not-present transactions, from payment authorization and capture to refunds, verification, and fraud checks, across a variety of payment methods and digital wallets.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Pay by Bank</h3>
+                        <p>Initiate, track, and manage real-time payments and payouts across multiple markets using open banking, providing a unified and localized payment experience for merchants and their customers.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Reporting</h3>
+                        <p>Access, customize, and download transaction-level payment reports with flexible options for report types, scheduling, and file formats.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Request to Pay via QR Code</h3>
+                        <p>Create, manage, and track digital payment requests, generating shareable payment links and QR codes for customers to initiate payments from their financial institutions.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Tokenization</h3>
+                        <p>Replace sensitive card data with tokens for payment processing and lifecycle management, using both network and Safetech tokenization.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>User Status Management</h3>
+                        <p>Control, search, and update user access across applications so you automate onboarding, offboarding, and compliance tasks directly from your systems.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Validation Services</h3>
+                        <p>Verify the identity of individuals, organizations, and bank accounts by submitting detailed entity or account information and receiving validation results from trusted data providers.</p>
+                    </div>
+                    <div class="product-card highlighted">
+                        <div class="product-badge">Highlighted</div>
+                        <h3>Wallet Decryption</h3>
+                        <p>Decrypt encrypted payment data from digital wallets to provide network tokens, cryptograms, electronic commerce indicators, and other payment details needed for smooth transaction processing.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="cta">
+            <div class="container">
+                <h2>Not sure where to start?</h2>
+                <p>Contact our team to help guide you through the best solutions for your needs.</p>
+                <a href="#contact" class="cta-btn">Contact Us</a>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2026 J.P. Morgan Payments. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+        function copyCode(button) {
+            const codeBlock = button.closest('.code-block').querySelector('code');
+            const text = codeBlock.textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                button.textContent = 'Copied!';
+                setTimeout(() => {
+                    button.textContent = 'Copy';
+                }, 2000);
+            });
+        }
+
+        function filterProducts(type) {
+            const buttons = document.querySelectorAll('.filter-btn');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            const cards = document.querySelectorAll('.product-card');
+            cards.forEach(card => {
+                if (type === 'all' || card.classList.contains(type)) {
+                    card.style.display = 'block';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+    </script>
+</body>
+</html>
