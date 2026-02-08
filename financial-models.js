@@ -340,6 +340,235 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// JPMorgan Access Token Cache Schema
+const jpmAccessTokenSchema = new mongoose.Schema({
+  accessToken: {
+    type: String,
+    required: true
+  },
+  tokenType: {
+    type: String,
+    default: 'Bearer'
+  },
+  expiresIn: {
+    type: Number,
+    required: true
+  },
+  expiresAt: {
+    type: Date,
+    required: true
+  },
+  scope: String,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Payroll Payment Schema (individual employee payment)
+const payrollPaymentSchema = new mongoose.Schema({
+  paymentId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  batchId: {
+    type: String,
+    index: true
+  },
+  employeeId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  employeeName: String,
+  amount: {
+    type: Number,
+    required: true,
+    min: 0.01
+  },
+  currency: {
+    type: String,
+    default: 'USD',
+    enum: ['USD']
+  },
+  destinationAccount: {
+    routingNumber: {
+      type: String,
+      required: true
+    },
+    accountNumber: {
+      type: String,
+      required: true
+    },
+    accountType: {
+      type: String,
+      enum: ['CHECKING', 'SAVINGS'],
+      default: 'CHECKING'
+    }
+  },
+  paymentType: {
+    type: String,
+    enum: ['ACH_DIRECT_DEPOSIT', 'WIRE', 'RTP', 'SAME_DAY_ACH'],
+    default: 'ACH_DIRECT_DEPOSIT'
+  },
+  status: {
+    type: String,
+    enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'RETURNED', 'CANCELLED'],
+    default: 'PENDING'
+  },
+  statusMessage: String,
+  description: String,
+  metadata: mongoose.Schema.Types.Mixed,
+  processedAt: Date,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Payroll Batch Schema
+const payrollBatchSchema = new mongoose.Schema({
+  batchId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    index: true
+  },
+  name: String,
+  description: String,
+  payments: [{
+    paymentId: String,
+    employeeId: String,
+    employeeName: String,
+    amount: Number,
+    paymentType: String,
+    status: {
+      type: String,
+      enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'RETURNED', 'CANCELLED'],
+      default: 'PENDING'
+    }
+  }],
+  totalAmount: {
+    type: Number,
+    required: true
+  },
+  totalPayments: {
+    type: Number,
+    required: true
+  },
+  currency: {
+    type: String,
+    default: 'USD'
+  },
+  effectiveDate: {
+    type: Date,
+    required: true
+  },
+  status: {
+    type: String,
+    enum: ['DRAFT', 'SUBMITTED', 'PROCESSING', 'COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED', 'CANCELLED'],
+    default: 'DRAFT'
+  },
+  statusMessage: String,
+  summary: {
+    completed: { type: Number, default: 0 },
+    failed: { type: Number, default: 0 },
+    pending: { type: Number, default: 0 },
+    totalProcessed: { type: Number, default: 0 }
+  },
+  jpmBatchReference: String,
+  metadata: mongoose.Schema.Types.Mixed,
+  submittedAt: Date,
+  completedAt: Date,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Quick Pay Transaction Schema
+const quickPayTransactionSchema = new mongoose.Schema({
+  transactionId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    index: true
+  },
+  payerAccount: {
+    type: String,
+    required: true
+  },
+  payee: {
+    name: { type: String, required: true },
+    accountType: {
+      type: String,
+      enum: ['CHECKING', 'SAVINGS'],
+      default: 'CHECKING'
+    },
+    routingNumber: { type: String, required: true },
+    accountNumber: { type: String, required: true },
+    email: String,
+    phone: String
+  },
+  amount: {
+    type: Number,
+    required: true,
+    min: 0.01
+  },
+  currency: {
+    type: String,
+    default: 'USD'
+  },
+  purpose: {
+    type: String,
+    enum: ['QUICK_VENDOR_PAYMENT', 'EMPLOYEE_ADVANCE', 'BONUS', 'REIMBURSEMENT', 'OTHER'],
+    default: 'OTHER'
+  },
+  deliverySpeed: {
+    type: String,
+    enum: ['INSTANT', 'SAME_DAY', 'NEXT_DAY'],
+    default: 'SAME_DAY'
+  },
+  status: {
+    type: String,
+    enum: ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'RETURNED', 'CANCELLED'],
+    default: 'PENDING'
+  },
+  statusMessage: String,
+  jpmTransactionReference: String,
+  estimatedDelivery: Date,
+  completedAt: Date,
+  metadata: mongoose.Schema.Types.Mixed,
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +594,20 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+jpmAccessTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+payrollPaymentSchema.index({ batchId: 1, status: 1 });
+payrollPaymentSchema.index({ employeeId: 1, createdAt: -1 });
+payrollPaymentSchema.index({ status: 1, createdAt: -1 });
+
+payrollBatchSchema.index({ userId: 1, createdAt: -1 });
+payrollBatchSchema.index({ status: 1, effectiveDate: -1 });
+payrollBatchSchema.index({ effectiveDate: -1 });
+
+quickPayTransactionSchema.index({ userId: 1, createdAt: -1 });
+quickPayTransactionSchema.index({ status: 1, createdAt: -1 });
+quickPayTransactionSchema.index({ 'payee.name': 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +616,10 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const JPMAccessToken = mongoose.model('JPMAccessToken', jpmAccessTokenSchema);
+const PayrollPayment = mongoose.model('PayrollPayment', payrollPaymentSchema);
+const PayrollBatch = mongoose.model('PayrollBatch', payrollBatchSchema);
+const QuickPayTransaction = mongoose.model('QuickPayTransaction', quickPayTransactionSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +628,9 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  JPMAccessToken,
+  PayrollPayment,
+  PayrollBatch,
+  QuickPayTransaction
 };

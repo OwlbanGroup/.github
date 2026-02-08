@@ -514,6 +514,99 @@ app.get('/api/profits', authenticateToken, async (req, res) => {
     }
 });
 
+// ============================================================
+// JPMorgan Payroll Endpoints
+// ============================================================
+
+// Submit a payroll batch
+app.post('/api/payroll/batch', authenticateToken, async (req, res) => {
+    try {
+        const result = await financialManager.jpmorgan.createPayrollBatch(req.body, req.user?.id);
+        res.status(201).json(result);
+    } catch (error) {
+        if (error.validationErrors) {
+            return res.status(400).json({
+                error: 'Payment validation failed',
+                validationErrors: error.validationErrors
+            });
+        }
+        logError(error, req, 'Payroll batch creation');
+        res.status(500).json({ error: 'Failed to create payroll batch', details: error.message });
+    }
+});
+
+// Get payroll batch status
+app.get('/api/payroll/batch/:batchId', authenticateToken, async (req, res) => {
+    try {
+        const result = await financialManager.jpmorgan.getPayrollBatchStatus(req.params.batchId);
+        res.json(result);
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        logError(error, req, 'Payroll batch status');
+        res.status(500).json({ error: 'Failed to fetch payroll batch status', details: error.message });
+    }
+});
+
+// Send a quick pay (instant payment)
+app.post('/api/payroll/quickpay', authenticateToken, async (req, res) => {
+    try {
+        const result = await financialManager.jpmorgan.createQuickPay(req.body, req.user?.id);
+        res.status(201).json(result);
+    } catch (error) {
+        logError(error, req, 'Quick pay creation');
+        const statusCode = error.message.includes('required') || error.message.includes('must be') ? 400 : 500;
+        res.status(statusCode).json({ error: 'Failed to create quick pay', details: error.message });
+    }
+});
+
+// Get quick pay transaction status
+app.get('/api/payroll/quickpay/:transactionId', authenticateToken, async (req, res) => {
+    try {
+        const result = await financialManager.jpmorgan.getQuickPayStatus(req.params.transactionId);
+        res.json(result);
+    } catch (error) {
+        if (error.message.includes('not found')) {
+            return res.status(404).json({ error: error.message });
+        }
+        logError(error, req, 'Quick pay status');
+        res.status(500).json({ error: 'Failed to fetch quick pay status', details: error.message });
+    }
+});
+
+// List all payments (batches + quick pays) with filters
+app.get('/api/payroll/payments', authenticateToken, async (req, res) => {
+    try {
+        const { status, startDate, endDate, limit, offset } = req.query;
+        const result = await financialManager.jpmorgan.listPayments({
+            status,
+            startDate,
+            endDate,
+            limit: limit ? parseInt(limit, 10) : 50,
+            offset: offset ? parseInt(offset, 10) : 0
+        });
+        res.json(result);
+    } catch (error) {
+        logError(error, req, 'List payments');
+        res.status(500).json({ error: 'Failed to list payments', details: error.message });
+    }
+});
+
+// JPMorgan provider health status
+app.get('/api/payroll/status', authenticateToken, (req, res) => {
+    try {
+        const jpmStatus = financialManager.jpmorgan.getProviderStatus();
+        res.json({
+            provider: jpmStatus,
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        logError(error, req, 'Payroll provider status');
+        res.status(500).json({ error: 'Failed to fetch payroll provider status', details: error.message });
+    }
+});
+
 // Endpoint for financial provider status
 app.get('/api/financial/status', authenticateToken, (req, res) => {
     try {

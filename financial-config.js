@@ -62,7 +62,9 @@ const financialConfig = {
       stockQuotes: 300, // 5 minutes
       companyData: 3600, // 1 hour
       historicalData: 1800, // 30 minutes
-      bankingData: 900 // 15 minutes
+      bankingData: 900, // 15 minutes
+      payrollBatch: 60, // 1 minute (payroll status changes frequently)
+      jpmAccessToken: 3500 // ~58 minutes (tokens expire in 3600s)
     },
     maxSize: 1000 // Maximum cache entries
   },
@@ -81,6 +83,36 @@ const financialConfig = {
     marketRiskPremium: 0.06, // 6% market risk premium
     betaCalculationPeriod: 252, // Trading days in a year
     volatilityCalculationPeriod: 30 // Days for volatility calculation
+  },
+
+  // JPMorgan Payments API Configuration
+  jpmorgan: {
+    tokenUrl: process.env.JPM_TOKEN_URL || 'https://id.payments.jpmorgan.com/am/oauth2/alpha/access_token',
+    clientId: process.env.JPM_CLIENT_ID,
+    clientSecret: process.env.JPM_CLIENT_SECRET,
+    scope: process.env.JPM_SCOPE || 'jpm:payments:sandbox',
+    grantType: 'client_credentials',
+    apiBaseUrl: process.env.JPM_API_BASE_URL || 'https://api-mock.payments.jpmorgan.com/tsapi/v1',
+    rateLimit: {
+      requestsPerMinute: 60,
+      requestsPerDay: 5000
+    },
+    endpoints: {
+      payrollBatch: '/payments/bulk/payroll',
+      payrollBatchStatus: '/payments/bulk/payroll/', // + batchId
+      quickPay: '/payments/quickpay',
+      quickPayStatus: '/payments/quickpay/', // + transactionId
+      paymentsList: '/payments',
+      accountValidation: '/accounts/validate'
+    },
+    tokenCacheTTL: 3500, // seconds (tokens typically expire in 3600s, refresh early)
+    payroll: {
+      supportedTypes: ['ACH_DIRECT_DEPOSIT', 'WIRE', 'RTP', 'SAME_DAY_ACH'],
+      supportedCurrencies: ['USD'],
+      maxBatchSize: 5000,
+      maxSinglePaymentAmount: 1000000, // $1M
+      minPaymentAmount: 0.01
+    }
   },
 
   // Error Handling Configuration
@@ -105,7 +137,8 @@ const financialConfig = {
 const providerStatus = {
   alphaVantage: { available: false, lastChecked: null, errorCount: 0 },
   yahooFinance: { available: false, lastChecked: null, errorCount: 0 },
-  plaid: { available: false, lastChecked: null, errorCount: 0 }
+  plaid: { available: false, lastChecked: null, errorCount: 0 },
+  jpmorgan: { available: false, lastChecked: null, errorCount: 0 }
 };
 
 // Rate Limiting Configuration
@@ -124,6 +157,11 @@ const rateLimiters = {
     requests: [],
     lastReset: Date.now(),
     limit: financialConfig.plaid.rateLimit.requestsPerMinute
+  },
+  jpmorgan: {
+    requests: [],
+    lastReset: Date.now(),
+    limit: financialConfig.jpmorgan.rateLimit.requestsPerMinute
   }
 };
 

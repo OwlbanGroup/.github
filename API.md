@@ -6,6 +6,7 @@ Comprehensive API documentation for the AI Dashboard application.
 
 - [Authentication](#authentication)
 - [AI Services](#ai-services)
+- [JPMorgan Payroll](#-jpmorgan-payroll)
 - [Financial Data](#financial-data)
 - [NVIDIA Cloud Services](#nvidia-cloud-services)
 - [System Endpoints](#system-endpoints)
@@ -326,6 +327,198 @@ Content-Type: application/json
   "success": true,
   "job_id": "ft-job-123",
   "status": "queued"
+}
+```
+
+## 💰 JPMorgan Payroll
+
+### Submit Payroll Batch
+```http
+POST /api/payroll/batch
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "February 2026 Payroll",
+  "description": "Monthly payroll for engineering team",
+  "effectiveDate": "2026-02-15",
+  "payments": [
+    {
+      "employeeId": "EMP001",
+      "employeeName": "Jane Doe",
+      "amount": 5000.00,
+      "paymentType": "ACH_DIRECT_DEPOSIT",
+      "destinationAccount": {
+        "routingNumber": "021000021",
+        "accountNumber": "123456789",
+        "accountType": "CHECKING"
+      },
+      "description": "Monthly salary"
+    }
+  ]
+}
+```
+
+**Response (201):**
+```json
+{
+  "batchId": "PAYROLL_1707350400000_abc123def",
+  "status": "SUBMITTED",
+  "jpmBatchReference": "JPM_REF_123",
+  "totalAmount": 5000.00,
+  "totalPayments": 1,
+  "effectiveDate": "2026-02-15",
+  "submittedAt": "2026-02-08T10:00:00.000Z",
+  "createdAt": "2026-02-08T10:00:00.000Z"
+}
+```
+
+**Payment Types:** `ACH_DIRECT_DEPOSIT`, `WIRE`, `RTP`, `SAME_DAY_ACH`
+
+### Get Payroll Batch Status
+```http
+GET /api/payroll/batch/:batchId
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "batchId": "PAYROLL_1707350400000_abc123def",
+  "name": "February 2026 Payroll",
+  "status": "COMPLETED",
+  "totalAmount": 5000.00,
+  "totalPayments": 1,
+  "currency": "USD",
+  "effectiveDate": "2026-02-15T00:00:00.000Z",
+  "summary": {
+    "completed": 1,
+    "failed": 0,
+    "pending": 0,
+    "totalProcessed": 1
+  },
+  "payments": [
+    {
+      "paymentId": "PAYROLL_..._PAY_1",
+      "employeeId": "EMP001",
+      "employeeName": "Jane Doe",
+      "amount": 5000.00,
+      "paymentType": "ACH_DIRECT_DEPOSIT",
+      "status": "COMPLETED"
+    }
+  ],
+  "submittedAt": "2026-02-08T10:00:00.000Z",
+  "completedAt": "2026-02-08T10:05:00.000Z"
+}
+```
+
+**Batch Statuses:** `DRAFT`, `SUBMITTED`, `PROCESSING`, `COMPLETED`, `PARTIALLY_COMPLETED`, `FAILED`, `CANCELLED`
+
+### Send Quick Pay (Instant Payment)
+```http
+POST /api/payroll/quickpay
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "payerAccount": "corporate_account_456",
+  "payee": {
+    "name": "John Smith",
+    "accountType": "CHECKING",
+    "routingNumber": "021000021",
+    "accountNumber": "987654321",
+    "email": "john@example.com"
+  },
+  "amount": 250.50,
+  "purpose": "BONUS",
+  "deliverySpeed": "INSTANT"
+}
+```
+
+**Response (201):**
+```json
+{
+  "transactionId": "QP_1707350400000_xyz789",
+  "status": "PROCESSING",
+  "jpmTransactionReference": "JPM_TXN_456",
+  "amount": 250.50,
+  "currency": "USD",
+  "payee": { "name": "John Smith" },
+  "deliverySpeed": "INSTANT",
+  "estimatedDelivery": "2026-02-08T10:01:00.000Z",
+  "createdAt": "2026-02-08T10:00:00.000Z"
+}
+```
+
+**Purposes:** `QUICK_VENDOR_PAYMENT`, `EMPLOYEE_ADVANCE`, `BONUS`, `REIMBURSEMENT`, `OTHER`
+**Delivery Speeds:** `INSTANT`, `SAME_DAY`, `NEXT_DAY`
+
+### Get Quick Pay Status
+```http
+GET /api/payroll/quickpay/:transactionId
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "transactionId": "QP_1707350400000_xyz789",
+  "status": "COMPLETED",
+  "amount": 250.50,
+  "currency": "USD",
+  "payee": {
+    "name": "John Smith",
+    "accountType": "CHECKING",
+    "routingNumber": "021000021",
+    "accountNumber": "987654321"
+  },
+  "purpose": "BONUS",
+  "deliverySpeed": "INSTANT",
+  "completedAt": "2026-02-08T10:01:00.000Z"
+}
+```
+
+### List All Payments
+```http
+GET /api/payroll/payments?status=COMPLETED&startDate=2026-01-01&endDate=2026-02-28&limit=50&offset=0
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "batches": [...],
+  "quickPays": [...],
+  "pagination": {
+    "totalBatches": 5,
+    "totalQuickPays": 12,
+    "total": 17,
+    "limit": 50,
+    "offset": 0
+  }
+}
+```
+
+### Payroll Provider Status
+```http
+GET /api/payroll/status
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "provider": {
+    "jpmorgan": {
+      "available": true,
+      "lastChecked": "2026-02-08T10:00:00.000Z",
+      "errorCount": 0,
+      "configured": true,
+      "tokenUrl": "https://id.payments.jpmorgan.com/am/oauth2/alpha/access_token",
+      "apiBaseUrl": "https://api-mock.payments.jpmorgan.com/tsapi/v1"
+    }
+  },
+  "timestamp": "2026-02-08T10:00:00.000Z"
 }
 ```
 

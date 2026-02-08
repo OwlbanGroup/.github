@@ -4,8 +4,12 @@
  */
 
 const axios = require('axios');
+const querystring = require('querystring');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const {
+  StockQuote, FinancialMetrics, BankingTransaction, MarketNews,
+  JPMAccessToken, PayrollPayment, PayrollBatch, QuickPayTransaction
+} = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -338,12 +342,561 @@ class PlaidService {
   }
 }
 
+// JPMorgan OAuth2 Authentication Service
+class JPMorganAuthService {
+  constructor() {
+    this.tokenUrl = financialConfig.jpmorgan.tokenUrl;
+    this.clientId = financialConfig.jpmorgan.clientId;
+    this.clientSecret = financialConfig.jpmorgan.clientSecret;
+    this.scope = financialConfig.jpmorgan.scope;
+    this.cachedToken = null;
+    this.tokenExpiresAt = null;
+  }
+
+  async getAccessToken() {
+    // Check in-memory cache first
+    if (this.cachedToken && this.tokenExpiresAt && new Date() < this.tokenExpiresAt) {
+      return this.cachedToken;
+    }
+
+    // Check database cache
+    const dbToken = await JPMAccessToken.findOne({
+      expiresAt: { $gt: new Date() }
+    }).sort({ createdAt: -1 });
+
+    if (dbToken) {
+      this.cachedToken = dbToken.accessToken;
+      this.tokenExpiresAt = dbToken.expiresAt;
+      return dbToken.accessToken;
+    }
+
+    // Request new token
+    return await this.requestNewToken();
+  }
+
+  async requestNewToken() {
+    if (!this.clientId || !this.clientSecret) {
+      throw new Error('JPMorgan client credentials not configured');
+    }
+
+    try {
+      const response = await axios.post(
+        this.tokenUrl,
+        querystring.stringify({
+          client_id: this.clientId,
+          client_secret: this.clientSecret,
+          grant_type: financialConfig.jpmorgan.grantType,
+          scope: this.scope
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+          },
+          timeout: financialConfig.errorHandling.timeout
+        }
+      );
+
+      const { access_token, token_type, expires_in, scope } = response.data;
+      const expiresAt = new Date(Date.now() + (expires_in - 60) * 1000); // Refresh 60s early
+
+      // Cache in memory
+      this.cachedToken = access_token;
+      this.tokenExpiresAt = expiresAt;
+
+      // Persist to database
+      await JPMAccessToken.create({
+        accessToken: access_token,
+        tokenType: token_type || 'Bearer',
+        expiresIn: expires_in,
+        expiresAt,
+        scope
+      });
+
+      providerStatus.jpmorgan.lastChecked = new Date();
+      providerStatus.jpmorgan.available = true;
+      providerStatus.jpmorgan.errorCount = 0;
+
+      return access_token;
+    } catch (error) {
+      providerStatus.jpmorgan.errorCount++;
+      if (providerStatus.jpmorgan.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.jpmorgan.available = false;
+      }
+      throw new Error(`JPMorgan authentication failed: ${error.response?.data?.error_description || error.message}`);
+    }
+  }
+
+  invalidateToken() {
+    this.cachedToken = null;
+    this.tokenExpiresAt = null;
+  }
+}
+
+// JPMorgan Payroll Service
+class JPMorganPayrollService {
+  constructor() {
+    this.auth = new JPMorganAuthService();
+    this.baseUrl = financialConfig.jpmorgan.apiBaseUrl;
+    this.endpoints = financialConfig.jpmorgan.endpoints;
+    this.payrollConfig = financialConfig.jpmorgan.payroll;
+  }
+
+  async makeAuthenticatedRequest(method, endpoint, data = null, params = {}) {
+    if (!checkRateLimit('jpmorgan')) {
+      throw new Error('JPMorgan API rate limit exceeded. Please try again later.');
+    }
+
+    const accessToken = await this.auth.getAccessToken();
+
+    try {
+      const config = {
+        method,
+        url: `${this.baseUrl}${endpoint}`,
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        params,
+        timeout: financialConfig.errorHandling.timeout
+      };
+
+      if (data) {
+        config.data = data;
+      }
+
+      const response = await axios(config);
+
+      providerStatus.jpmorgan.lastChecked = new Date();
+      providerStatus.jpmorgan.available = true;
+      providerStatus.jpmorgan.errorCount = 0;
+
+      return response.data;
+    } catch (error) {
+      // If 401, invalidate token and retry once
+      if (error.response?.status === 401) {
+        this.auth.invalidateToken();
+        const newToken = await this.auth.getAccessToken();
+        try {
+          const retryConfig = {
+            method,
+            url: `${this.baseUrl}${endpoint}`,
+            headers: {
+              'Authorization': `Bearer ${newToken}`,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            params,
+            timeout: financialConfig.errorHandling.timeout
+          };
+          if (data) retryConfig.data = data;
+          const retryResponse = await axios(retryConfig);
+          return retryResponse.data;
+        } catch (retryError) {
+          providerStatus.jpmorgan.errorCount++;
+          throw retryError;
+        }
+      }
+
+      providerStatus.jpmorgan.errorCount++;
+      if (providerStatus.jpmorgan.errorCount >= financialConfig.errorHandling.circuitBreakerThreshold) {
+        providerStatus.jpmorgan.available = false;
+      }
+      throw error;
+    }
+  }
+
+  validatePayrollPayment(payment) {
+    const errors = [];
+
+    if (!payment.employeeId) {
+      errors.push('employeeId is required');
+    }
+    if (!payment.amount || payment.amount < this.payrollConfig.minPaymentAmount) {
+      errors.push(`amount must be at least ${this.payrollConfig.minPaymentAmount}`);
+    }
+    if (payment.amount > this.payrollConfig.maxSinglePaymentAmount) {
+      errors.push(`amount cannot exceed ${this.payrollConfig.maxSinglePaymentAmount}`);
+    }
+    if (!payment.destinationAccount?.routingNumber || !/^\d{9}$/.test(payment.destinationAccount.routingNumber)) {
+      errors.push('Valid 9-digit routing number is required');
+    }
+    if (!payment.destinationAccount?.accountNumber || !/^\d{4,17}$/.test(payment.destinationAccount.accountNumber)) {
+      errors.push('Valid account number (4-17 digits) is required');
+    }
+    if (payment.paymentType && !this.payrollConfig.supportedTypes.includes(payment.paymentType)) {
+      errors.push(`paymentType must be one of: ${this.payrollConfig.supportedTypes.join(', ')}`);
+    }
+
+    return errors;
+  }
+
+  async createPayrollBatch(batchData, userId) {
+    const { name, description, payments, effectiveDate } = batchData;
+
+    if (!payments || !Array.isArray(payments) || payments.length === 0) {
+      throw new Error('At least one payment is required in the batch');
+    }
+    if (payments.length > this.payrollConfig.maxBatchSize) {
+      throw new Error(`Batch size cannot exceed ${this.payrollConfig.maxBatchSize} payments`);
+    }
+    if (!effectiveDate) {
+      throw new Error('effectiveDate is required');
+    }
+
+    // Validate all payments
+    const allErrors = [];
+    payments.forEach((payment, index) => {
+      const errors = this.validatePayrollPayment(payment);
+      if (errors.length > 0) {
+        allErrors.push({ index, employeeId: payment.employeeId, errors });
+      }
+    });
+
+    if (allErrors.length > 0) {
+      const error = new Error('Payment validation failed');
+      error.validationErrors = allErrors;
+      throw error;
+    }
+
+    const totalAmount = payments.reduce((sum, p) => sum + p.amount, 0);
+    const batchId = `PAYROLL_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    // Build payment records
+    const paymentRecords = payments.map((p, index) => {
+      const paymentId = `${batchId}_PAY_${index + 1}`;
+      return {
+        paymentId,
+        employeeId: p.employeeId,
+        employeeName: p.employeeName || '',
+        amount: p.amount,
+        paymentType: p.paymentType || 'ACH_DIRECT_DEPOSIT',
+        status: 'PENDING'
+      };
+    });
+
+    // Submit to JPMorgan API
+    const apiPayload = {
+      batchId,
+      payments: payments.map((p, index) => ({
+        employeeId: p.employeeId,
+        amount: p.amount,
+        currency: 'USD',
+        destinationAccount: `routing:${p.destinationAccount.routingNumber}|account:${p.destinationAccount.accountNumber}`,
+        type: p.paymentType || 'ACH_DIRECT_DEPOSIT'
+      })),
+      totalAmount,
+      effectiveDate
+    };
+
+    let jpmResponse;
+    try {
+      jpmResponse = await this.makeAuthenticatedRequest(
+        'POST',
+        this.endpoints.payrollBatch,
+        apiPayload
+      );
+    } catch (apiError) {
+      // Store batch as DRAFT if API call fails
+      const batch = await PayrollBatch.create({
+        batchId,
+        userId,
+        name: name || `Payroll Batch ${new Date(effectiveDate).toLocaleDateString()}`,
+        description,
+        payments: paymentRecords,
+        totalAmount,
+        totalPayments: payments.length,
+        effectiveDate: new Date(effectiveDate),
+        status: 'DRAFT',
+        statusMessage: `API submission failed: ${apiError.message}`,
+        summary: { pending: payments.length, completed: 0, failed: 0, totalProcessed: 0 }
+      });
+
+      return {
+        batchId: batch.batchId,
+        status: batch.status,
+        statusMessage: batch.statusMessage,
+        totalAmount,
+        totalPayments: payments.length,
+        effectiveDate,
+        createdAt: batch.createdAt
+      };
+    }
+
+    // Save individual payment records
+    for (const p of payments) {
+      const paymentId = `${batchId}_PAY_${payments.indexOf(p) + 1}`;
+      await PayrollPayment.create({
+        paymentId,
+        batchId,
+        employeeId: p.employeeId,
+        employeeName: p.employeeName,
+        amount: p.amount,
+        destinationAccount: {
+          routingNumber: p.destinationAccount.routingNumber,
+          accountNumber: p.destinationAccount.accountNumber,
+          accountType: p.destinationAccount.accountType || 'CHECKING'
+        },
+        paymentType: p.paymentType || 'ACH_DIRECT_DEPOSIT',
+        status: 'PENDING',
+        description: p.description
+      });
+    }
+
+    // Save batch record
+    const batch = await PayrollBatch.create({
+      batchId,
+      userId,
+      name: name || `Payroll Batch ${new Date(effectiveDate).toLocaleDateString()}`,
+      description,
+      payments: paymentRecords,
+      totalAmount,
+      totalPayments: payments.length,
+      effectiveDate: new Date(effectiveDate),
+      status: 'SUBMITTED',
+      jpmBatchReference: jpmResponse?.batchReference || jpmResponse?.id,
+      submittedAt: new Date(),
+      summary: { pending: payments.length, completed: 0, failed: 0, totalProcessed: 0 }
+    });
+
+    return {
+      batchId: batch.batchId,
+      status: batch.status,
+      jpmBatchReference: batch.jpmBatchReference,
+      totalAmount,
+      totalPayments: payments.length,
+      effectiveDate,
+      submittedAt: batch.submittedAt,
+      createdAt: batch.createdAt
+    };
+  }
+
+  async getPayrollBatchStatus(batchId) {
+    // Get local record
+    const batch = await PayrollBatch.findOne({ batchId });
+    if (!batch) {
+      throw new Error(`Payroll batch ${batchId} not found`);
+    }
+
+    // Try to get latest status from JPMorgan API
+    try {
+      const apiStatus = await this.makeAuthenticatedRequest(
+        'GET',
+        `${this.endpoints.payrollBatchStatus}${batchId}`
+      );
+
+      // Update local record with API status
+      if (apiStatus.status) {
+        batch.status = apiStatus.status;
+        batch.statusMessage = apiStatus.statusMessage || '';
+        if (apiStatus.summary) {
+          batch.summary = apiStatus.summary;
+        }
+        if (apiStatus.status === 'COMPLETED' || apiStatus.status === 'PARTIALLY_COMPLETED') {
+          batch.completedAt = new Date();
+        }
+        batch.updatedAt = new Date();
+        await batch.save();
+      }
+    } catch (apiError) {
+      // Return local data if API is unavailable
+      console.error(`Failed to fetch JPM batch status for ${batchId}:`, apiError.message);
+    }
+
+    return {
+      batchId: batch.batchId,
+      name: batch.name,
+      status: batch.status,
+      statusMessage: batch.statusMessage,
+      totalAmount: batch.totalAmount,
+      totalPayments: batch.totalPayments,
+      currency: batch.currency,
+      effectiveDate: batch.effectiveDate,
+      summary: batch.summary,
+      payments: batch.payments,
+      submittedAt: batch.submittedAt,
+      completedAt: batch.completedAt,
+      createdAt: batch.createdAt,
+      updatedAt: batch.updatedAt
+    };
+  }
+
+  async createQuickPay(paymentData, userId) {
+    const { payerAccount, payee, amount, purpose, deliverySpeed, description } = paymentData;
+
+    if (!payerAccount) throw new Error('payerAccount is required');
+    if (!payee?.name) throw new Error('payee.name is required');
+    if (!payee?.routingNumber || !/^\d{9}$/.test(payee.routingNumber)) {
+      throw new Error('Valid 9-digit payee routing number is required');
+    }
+    if (!payee?.accountNumber || !/^\d{4,17}$/.test(payee.accountNumber)) {
+      throw new Error('Valid payee account number (4-17 digits) is required');
+    }
+    if (!amount || amount < 0.01) throw new Error('amount must be at least 0.01');
+    if (amount > this.payrollConfig.maxSinglePaymentAmount) {
+      throw new Error(`amount cannot exceed ${this.payrollConfig.maxSinglePaymentAmount}`);
+    }
+
+    const transactionId = `QP_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    const apiPayload = {
+      transactionId,
+      payerAccount,
+      payee: {
+        name: payee.name,
+        accountType: payee.accountType || 'CHECKING',
+        routingNumber: payee.routingNumber,
+        accountNumber: payee.accountNumber
+      },
+      amount,
+      currency: 'USD',
+      purpose: purpose || 'OTHER',
+      deliverySpeed: deliverySpeed || 'SAME_DAY'
+    };
+
+    let jpmResponse;
+    let status = 'PENDING';
+    let statusMessage = '';
+
+    try {
+      jpmResponse = await this.makeAuthenticatedRequest(
+        'POST',
+        this.endpoints.quickPay,
+        apiPayload
+      );
+      status = 'PROCESSING';
+    } catch (apiError) {
+      statusMessage = `API submission failed: ${apiError.message}`;
+    }
+
+    const transaction = await QuickPayTransaction.create({
+      transactionId,
+      userId,
+      payerAccount,
+      payee: {
+        name: payee.name,
+        accountType: payee.accountType || 'CHECKING',
+        routingNumber: payee.routingNumber,
+        accountNumber: payee.accountNumber,
+        email: payee.email,
+        phone: payee.phone
+      },
+      amount,
+      purpose: purpose || 'OTHER',
+      deliverySpeed: deliverySpeed || 'SAME_DAY',
+      status,
+      statusMessage,
+      jpmTransactionReference: jpmResponse?.transactionReference || jpmResponse?.id,
+      estimatedDelivery: jpmResponse?.estimatedDelivery ? new Date(jpmResponse.estimatedDelivery) : null
+    });
+
+    return {
+      transactionId: transaction.transactionId,
+      status: transaction.status,
+      statusMessage: transaction.statusMessage || undefined,
+      jpmTransactionReference: transaction.jpmTransactionReference,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      payee: { name: payee.name },
+      deliverySpeed: transaction.deliverySpeed,
+      estimatedDelivery: transaction.estimatedDelivery,
+      createdAt: transaction.createdAt
+    };
+  }
+
+  async getQuickPayStatus(transactionId) {
+    const transaction = await QuickPayTransaction.findOne({ transactionId });
+    if (!transaction) {
+      throw new Error(`Quick pay transaction ${transactionId} not found`);
+    }
+
+    // Try to get latest status from JPMorgan API
+    try {
+      const apiStatus = await this.makeAuthenticatedRequest(
+        'GET',
+        `${this.endpoints.quickPayStatus}${transactionId}`
+      );
+
+      if (apiStatus.status) {
+        transaction.status = apiStatus.status;
+        transaction.statusMessage = apiStatus.statusMessage || '';
+        if (apiStatus.status === 'COMPLETED') {
+          transaction.completedAt = new Date();
+        }
+        transaction.updatedAt = new Date();
+        await transaction.save();
+      }
+    } catch (apiError) {
+      console.error(`Failed to fetch JPM quick pay status for ${transactionId}:`, apiError.message);
+    }
+
+    return {
+      transactionId: transaction.transactionId,
+      status: transaction.status,
+      statusMessage: transaction.statusMessage,
+      amount: transaction.amount,
+      currency: transaction.currency,
+      payee: transaction.payee,
+      payerAccount: transaction.payerAccount,
+      purpose: transaction.purpose,
+      deliverySpeed: transaction.deliverySpeed,
+      estimatedDelivery: transaction.estimatedDelivery,
+      completedAt: transaction.completedAt,
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt
+    };
+  }
+
+  async listPayments(filters = {}) {
+    const { status, startDate, endDate, limit = 50, offset = 0 } = filters;
+
+    const query = {};
+    if (status) query.status = status;
+    if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (endDate) query.createdAt.$lte = new Date(endDate);
+    }
+
+    const [batches, quickPays, totalBatches, totalQuickPays] = await Promise.all([
+      PayrollBatch.find(query).sort({ createdAt: -1 }).skip(offset).limit(limit).lean(),
+      QuickPayTransaction.find(query).sort({ createdAt: -1 }).skip(offset).limit(limit).lean(),
+      PayrollBatch.countDocuments(query),
+      QuickPayTransaction.countDocuments(query)
+    ]);
+
+    return {
+      batches,
+      quickPays,
+      pagination: {
+        totalBatches,
+        totalQuickPays,
+        total: totalBatches + totalQuickPays,
+        limit,
+        offset
+      }
+    };
+  }
+
+  getProviderStatus() {
+    return {
+      jpmorgan: {
+        ...providerStatus.jpmorgan,
+        configured: !!(financialConfig.jpmorgan.clientId && financialConfig.jpmorgan.clientSecret),
+        tokenUrl: financialConfig.jpmorgan.tokenUrl,
+        apiBaseUrl: financialConfig.jpmorgan.apiBaseUrl
+      }
+    };
+  }
+}
+
 // Financial Data Manager
 class FinancialDataManager {
   constructor() {
     this.alphaVantage = new AlphaVantageService();
     this.yahooFinance = new YahooFinanceService();
     this.plaid = new PlaidService();
+    this.jpmorgan = new JPMorganPayrollService();
   }
 
   async getStockQuote(symbol, source = 'auto') {
@@ -476,5 +1029,7 @@ module.exports = {
   AlphaVantageService,
   YahooFinanceService,
   PlaidService,
+  JPMorganAuthService,
+  JPMorganPayrollService,
   FinancialDataManager
 };
