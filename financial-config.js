@@ -41,6 +41,7 @@ const financialConfig = {
   },
 
   // Plaid API Configuration (for banking data)
+  // See Plaid Production Launch Checklist for full setup requirements
   plaid: {
     clientId: process.env.PLAID_CLIENT_ID,
     secret: process.env.PLAID_SECRET,
@@ -53,6 +54,28 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    // Webhook configuration — required for Transactions, Auth micro-deposits,
+    // Assets, Income, Payment Initiation, Virtual Accounts, Transfer
+    webhookUrl: process.env.PLAID_WEBHOOK_URL || '',
+    // OAuth redirect URI — required for mobile OAuth flows
+    redirectUri: process.env.PLAID_REDIRECT_URI || '',
+    // Client name displayed in Plaid Link
+    clientName: process.env.PLAID_CLIENT_NAME || 'Owlban Group Dashboard',
+    // Products to initialize — only include products you intend to use
+    // Influences which institutions/accounts appear in Link and triggers billing
+    products: (process.env.PLAID_PRODUCTS || 'transactions').split(',').map(p => p.trim()),
+    // Country codes — must match Link customization settings
+    countryCodes: (process.env.PLAID_COUNTRY_CODES || 'US').split(',').map(c => c.trim()),
+    // Language for Link UI
+    language: process.env.PLAID_LANGUAGE || 'en',
+    // Link customization name (configured in Plaid Dashboard)
+    linkCustomizationName: process.env.PLAID_LINK_CUSTOMIZATION || null,
+    // Retry configuration for transient errors
+    retry: {
+      maxAttempts: 3,
+      baseDelayMs: 1000,
+      maxDelayMs: 10000
     }
   },
 

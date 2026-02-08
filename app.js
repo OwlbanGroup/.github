@@ -28,6 +28,15 @@ const {
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
+// Plaid Production Launch Checklist — imports
+const { PlaidProductionService } = require('./services/plaidService');
+const { PlaidItem } = require('./models/plaidItem');
+const {
+  verifyPlaidWebhook,
+  parseWebhookPayload,
+  webhookIdempotency
+} = require('./middleware/plaidWebhooks');
+
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
 try {
@@ -148,6 +157,9 @@ const users = [];
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
+
+// Initialize Plaid Production Service
+const plaidService = new PlaidProductionService();
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -361,6 +373,352 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
     }
 });
+
+// ═══════════════════════════════════════════════════════════════════
+// Plaid Production Launch Checklist — Full Implementation
+// ═══════════════════════════════════════════════════════════════════
+
+// ─── Plaid Webhook Receiver ──────────────────────────────────────
+// Per checklist: webhooks are required for Transactions, Auth micro-deposits,
+// Assets, Income, Payment Initiation, Virtual Accounts, and Transfer.
+// Responds quickly with 200 and processes asynchronously.
+app.post('/api/plaid/webhook',
+  verifyPlaidWebhook,
+  parseWebhookPayload,
+  webhookIdempotency,
+  async (req, res) => {
+    // Respond immediately to Plaid (best practice for traffic spikes)
+    res.status(200).json({ status: 'received' });
+
+    // Process webhook asynchronously
+    try {
+      const result = await plaidService.processWebhook(
+        req.webhookType,
+        req.webhookCode,
+        req.body
+      );
+      logInfo('Webhook processed', {
+        webhook_type: req.webhookType,
+        webhook_code: req.webhookCode,
+        item_id: req.body.item_id,
+        result
+      });
+    } catch (error) {
+      logError(error, req, 'Webhook processing error');
+    }
+  }
+);
+
+// ─── Link Token Creation ─────────────────────────────────────────
+// Per checklist:
+// - client_name displays company name in Link
+// - products includes only products you intend to use
+// - webhook URL configured
+// - OAuth redirect_uri for mobile
+// - country_codes and language match Link customization
+app.post('/api/plaid/link/token/create', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const { products, countryCodes, language, redirectUri, linkCustomizationName } = req.body;
+
+    const data = await plaidService.createLinkToken(userId, {
+      products,
+      countryCodes,
+      language,
+      redirectUri,
+      linkCustomizationName
+    });
+
+    res.json({
+      link_token: data.link_token,
+      expiration: data.expiration,
+      request_id: data.request_id
+    });
+  } catch (error) {
+    logError(error, req, 'Create Link token');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to create Link token',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Token Exchange with Duplicate Prevention ────────────────────
+// Per checklist: prevent duplicate Items, store tokens securely,
+// log link_session_id, request_id, item_id
+app.post('/api/plaid/link/token/exchange', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const { publicToken, metadata } = req.body;
+
+    if (!publicToken) {
+      return res.status(400).json({ error: 'publicToken is required' });
+    }
+
+    const result = await plaidService.exchangePublicToken(userId, publicToken, metadata || {});
+
+    // Never return access_token to client
+    res.json({
+      itemId: result.itemId,
+      institutionId: result.institutionId,
+      institutionName: result.institutionName,
+      accounts: result.accounts,
+      request_id: result.request_id
+    });
+  } catch (error) {
+    logError(error, req, 'Exchange public token');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: error.code === 'DUPLICATE_ITEM'
+        ? error.message
+        : 'Failed to exchange token',
+      code: error.code,
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Update Mode Link Token ──────────────────────────────────────
+// Per checklist: handle ITEM_LOGIN_REQUIRED, PENDING_DISCONNECT,
+// PENDING_EXPIRATION by launching update mode
+app.post('/api/plaid/link/token/update', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const { itemId } = req.body;
+
+    if (!itemId) {
+      return res.status(400).json({ error: 'itemId is required' });
+    }
+
+    const data = await plaidService.createUpdateModeLinkToken(userId, itemId);
+
+    res.json({
+      link_token: data.link_token,
+      expiration: data.expiration,
+      request_id: data.request_id
+    });
+  } catch (error) {
+    logError(error, req, 'Create update mode Link token');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to create update mode Link token',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── OAuth Redirect Handler ──────────────────────────────────────
+// Per checklist: implement client-side redirect logic for mobile OAuth
+app.post('/api/plaid/oauth/redirect', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const { receivedRedirectUri } = req.body;
+
+    if (!receivedRedirectUri) {
+      return res.status(400).json({ error: 'receivedRedirectUri is required' });
+    }
+
+    const data = await plaidService.handleOAuthRedirect(userId, receivedRedirectUri);
+
+    res.json({
+      link_token: data.link_token,
+      expiration: data.expiration,
+      request_id: data.request_id
+    });
+  } catch (error) {
+    logError(error, req, 'OAuth redirect');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to handle OAuth redirect',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── List User's Items ───────────────────────────────────────────
+app.get('/api/plaid/items', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const items = await plaidService.getUserItems(userId);
+    res.json({ items });
+  } catch (error) {
+    logError(error, req, 'Get user Items');
+    res.status(500).json({ error: 'Failed to retrieve Items', details: error.message });
+  }
+});
+
+// ─── Remove Item ─────────────────────────────────────────────────
+// Per checklist: delete Items when no longer used, user deletes account,
+// user becomes inactive, or Item in extended error state.
+// Security best practice; prevents subscription billing.
+app.delete('/api/plaid/items/:itemId', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const { itemId } = req.params;
+
+    const result = await plaidService.removeItem(userId, itemId);
+    res.json({ removed: true, request_id: result.request_id });
+  } catch (error) {
+    logError(error, req, 'Remove Item');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to remove Item',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Get Accounts for Item ───────────────────────────────────────
+// Per checklist: use mask field, never display full account numbers
+app.get('/api/plaid/items/:itemId/accounts', authenticateToken, async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const data = await plaidService.getAccounts(itemId);
+    res.json(data);
+  } catch (error) {
+    logError(error, req, 'Get accounts');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to retrieve accounts',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Sync Transactions (Cursor-Based Pagination) ─────────────────
+// Per checklist: implement pagination, handle TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION
+app.post('/api/plaid/transactions/sync', authenticateToken, async (req, res) => {
+  try {
+    const { itemId } = req.body;
+
+    if (!itemId) {
+      return res.status(400).json({ error: 'itemId is required' });
+    }
+
+    const result = await plaidService.syncTransactions(itemId);
+    res.json({
+      added: result.added,
+      modified: result.modified,
+      removed: result.removed,
+      cursor: result.cursor
+    });
+  } catch (error) {
+    logError(error, req, 'Sync transactions');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to sync transactions',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Get Account Balances ────────────────────────────────────────
+// Per checklist: for non-depository accounts, specify min_last_updated_datetime
+app.get('/api/plaid/accounts/balance', authenticateToken, async (req, res) => {
+  try {
+    const { itemId, accountIds, minLastUpdatedDatetime } = req.query;
+
+    if (!itemId) {
+      return res.status(400).json({ error: 'itemId query parameter is required' });
+    }
+
+    const data = await plaidService.getBalance(itemId, {
+      accountIds: accountIds ? accountIds.split(',') : undefined,
+      minLastUpdatedDatetime: minLastUpdatedDatetime || undefined
+    });
+
+    res.json(data);
+  } catch (error) {
+    logError(error, req, 'Get balance');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to retrieve balance',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Get Auth Data ───────────────────────────────────────────────
+// Per checklist: never display account numbers in UI, use mask field
+app.get('/api/plaid/auth/:itemId', authenticateToken, async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const data = await plaidService.getAuth(itemId);
+    res.json(data);
+  } catch (error) {
+    logError(error, req, 'Get auth');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to retrieve auth data',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Get Identity Data ───────────────────────────────────────────
+app.get('/api/plaid/identity/:itemId', authenticateToken, async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const data = await plaidService.getIdentity(itemId);
+    res.json(data);
+  } catch (error) {
+    logError(error, req, 'Get identity');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to retrieve identity data',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Update Webhook URL for Item ─────────────────────────────────
+app.put('/api/plaid/items/:itemId/webhook', authenticateToken, async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const { webhookUrl } = req.body;
+
+    if (!webhookUrl) {
+      return res.status(400).json({ error: 'webhookUrl is required' });
+    }
+
+    const data = await plaidService.updateWebhook(itemId, webhookUrl);
+    res.json({ updated: true, request_id: data.request_id });
+  } catch (error) {
+    logError(error, req, 'Update webhook');
+    const statusCode = error.statusCode || 500;
+    res.status(statusCode).json({
+      error: 'Failed to update webhook URL',
+      details: error.plaidError || error.message
+    });
+  }
+});
+
+// ─── Get Items in Error State (for update mode UI) ───────────────
+app.get('/api/plaid/items/errors', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.username;
+    const erroredItems = await PlaidItem.findErroredByUser(userId);
+
+    res.json({
+      items: erroredItems.map(item => ({
+        itemId: item.itemId,
+        institutionId: item.institutionId,
+        institutionName: item.institutionName,
+        status: item.status,
+        error: item.error,
+        consentExpirationTime: item.consentExpirationTime
+      }))
+    });
+  } catch (error) {
+    logError(error, req, 'Get errored Items');
+    res.status(500).json({ error: 'Failed to retrieve errored Items', details: error.message });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// End of Plaid Production Launch Checklist endpoints
+// ═══════════════════════════════════════════════════════════════════
 
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
