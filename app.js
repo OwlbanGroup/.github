@@ -328,13 +328,17 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
 // Endpoint for Plaid Link token creation
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {
-        const { userId } = req.body;
+        const { userId, products } = req.body;
 
         if (!userId) {
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        // Default products include transactions and accounts
+        // Can optionally include 'investments' for Plaid Investments product
+        const productList = products || ['transactions', 'accounts'];
+
+        const linkToken = await financialManager.plaid.createLinkToken(userId, productList);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +363,129 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Plaid Investments Endpoints
+
+// Endpoint for investment holdings
+app.get('/api/financial/investments/holdings', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const holdings = await financialManager.getInvestmentHoldings(accessToken);
+        res.json(holdings);
+    } catch (error) {
+        console.error('Error fetching investment holdings:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment holdings', details: error.message });
+    }
+});
+
+// Endpoint for investment transactions
+app.get('/api/financial/investments/transactions', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, startDate, endDate, count, offset } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const options = {};
+        if (count) options.count = parseInt(count);
+        if (offset) options.offset = parseInt(offset);
+
+        const transactions = await financialManager.getInvestmentTransactions(
+            accessToken,
+            startDate || '2022-01-01',
+            endDate || new Date().toISOString().split('T')[0],
+            options
+        );
+
+        res.json(transactions);
+    } catch (error) {
+        console.error('Error fetching investment transactions:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment transactions', details: error.message });
+    }
+});
+
+// Endpoint for refreshing investment data
+app.post('/api/financial/investments/refresh', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.body;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const result = await financialManager.refreshInvestments(accessToken);
+        res.json({
+            message: 'Investment data refresh initiated',
+            result
+        });
+    } catch (error) {
+        console.error('Error refreshing investments:', error.message);
+        res.status(500).json({ error: 'Failed to refresh investments', details: error.message });
+    }
+});
+
+// Plaid Webhook Handler
+app.post('/api/financial/webhooks/plaid', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, item_id } = req.body;
+
+        console.log('Received Plaid webhook:', {
+            type: webhook_type,
+            code: webhook_code,
+            itemId: item_id,
+            timestamp: new Date().toISOString()
+        });
+
+        // Handle different webhook types
+        switch (webhook_type) {
+            case 'HOLDINGS':
+                if (webhook_code === 'DEFAULT_UPDATE') {
+                    // New holdings data is available
+                    console.log(`Holdings data updated for item ${item_id}`);
+                    // You would typically trigger a holdings refresh here
+                    // This could be done by looking up the access token for this item_id
+                    // and calling financialManager.getInvestmentHoldings(accessToken)
+                }
+                break;
+
+            case 'INVESTMENTS_TRANSACTIONS':
+                if (webhook_code === 'DEFAULT_UPDATE') {
+                    // New investment transactions are available
+                    console.log(`Investment transactions updated for item ${item_id}`);
+                    // You would typically trigger a transactions refresh here
+                    // This could be done by looking up the access token for this item_id
+                    // and calling financialManager.getInvestmentTransactions(accessToken, startDate, endDate)
+                }
+                break;
+
+            case 'ITEM':
+                // Handle item-level webhooks (errors, pending expiration, etc.)
+                console.log(`Item webhook received: ${webhook_code} for item ${item_id}`);
+                break;
+
+            case 'TRANSACTIONS':
+                // Handle regular transaction webhooks
+                console.log(`Transaction webhook received: ${webhook_code} for item ${item_id}`);
+                break;
+
+            default:
+                console.log(`Unhandled webhook type: ${webhook_type}`);
+        }
+
+        // Always respond with 200 to acknowledge receipt
+        res.json({ received: true });
+    } catch (error) {
+        console.error('Error processing Plaid webhook:', error.message);
+        // Still return 200 to prevent Plaid from retrying
+        res.json({ received: true, error: error.message });
     }
 });
 

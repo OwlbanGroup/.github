@@ -41,6 +41,22 @@ const validationRules = {
     modelId: { required: true, type: 'string' },
     instanceType: { required: true, type: 'string' },
     name: { required: true, type: 'string' }
+  },
+  // Plaid Investments validation rules
+  investmentHoldings: {
+    accessToken: { required: true, type: 'string', minLength: 10 }
+  },
+  investmentTransactions: {
+    accessToken: { required: true, type: 'string', minLength: 10 },
+    startDate: { required: false, type: 'string', pattern: /^\d{4}-\d{2}-\d{2}$/ },
+    endDate: { required: false, type: 'string', pattern: /^\d{4}-\d{2}-\d{2}$/ }
+  },
+  investmentRefresh: {
+    accessToken: { required: true, type: 'string', minLength: 10 }
+  },
+  linkToken: {
+    userId: { required: true, type: 'string', minLength: 1 },
+    products: { required: false, type: 'array' }
   }
 };
 
@@ -116,6 +132,11 @@ const validateInput = (data, rules) => {
     // URL validation
     if (rule.type === 'url' && !validator.isURL(value)) {
       errors.push(`${field} must be a valid URL`);
+    }
+
+    // Pattern validation (regex)
+    if (rule.pattern && !rule.pattern.test(value)) {
+      errors.push(`${field} does not match the required format`);
     }
   }
 

@@ -424,6 +424,148 @@ Authorization: Bearer <token>
 }
 ```
 
+### Plaid Link Token Creation
+```http
+POST /api/financial/banking/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user123",
+  "products": ["transactions", "accounts", "investments"]
+}
+```
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-abc123..."
+}
+```
+
+### Investment Holdings
+```http
+GET /api/financial/investments/holdings?accessToken=access-sandbox-abc123
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "securities": [
+    {
+      "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+      "isin": "US2586201038",
+      "cusip": "258620103",
+      "name": "DoubleLine Total Return Bond Fund",
+      "ticker_symbol": "DBLTX",
+      "type": "mutual fund",
+      "close_price": 10.42,
+      "is_cash_equivalent": false,
+      "iso_currency_code": "USD"
+    }
+  ],
+  "holdings": [
+    {
+      "account_id": "k67E4xKvMlhmleEa4pg9hlwGGNnnEeixPolGm",
+      "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+      "institution_price": 10.42,
+      "institution_value": 20.84,
+      "cost_basis": 10,
+      "quantity": 2,
+      "iso_currency_code": "USD"
+    }
+  ],
+  "accounts": [
+    {
+      "account_id": "k67E4xKvMlhmleEa4pg9hlwGGNnnEeixPolGm",
+      "name": "Investment Account",
+      "type": "investment",
+      "subtype": "401k"
+    }
+  ]
+}
+```
+
+### Investment Transactions
+```http
+GET /api/financial/investments/transactions?accessToken=access-sandbox-abc123&startDate=2022-01-01&endDate=2024-01-31&count=100&offset=0
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "investmentTransactions": [
+    {
+      "investment_transaction_id": "oq99Pz97joHQem4BNjXECev1E4B6L6sRzwANW",
+      "account_id": "rz99ex9ZQotvnjXdgQLEsR81e3ArPgulVWjGj",
+      "security_id": "eW4jmnjd6AtjxXVrjmj6SX1dNEdZp3Cy8RnRQ",
+      "date": "2020-05-29",
+      "name": "INCOME DIV DIVIDEND RECEIVED",
+      "amount": -8.72,
+      "price": 0,
+      "quantity": 0,
+      "fees": 0,
+      "type": "cash",
+      "subtype": "dividend",
+      "iso_currency_code": "USD"
+    }
+  ],
+  "securities": [...],
+  "accounts": [...],
+  "totalInvestmentTransactions": 42
+}
+```
+
+### Refresh Investment Data
+```http
+POST /api/financial/investments/refresh
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "accessToken": "access-sandbox-abc123"
+}
+```
+
+**Response:**
+```json
+{
+  "message": "Investment data refresh initiated",
+  "result": {
+    "request_id": "abc123..."
+  }
+}
+```
+
+### Plaid Webhooks
+```http
+POST /api/financial/webhooks/plaid
+Content-Type: application/json
+
+{
+  "webhook_type": "HOLDINGS",
+  "webhook_code": "DEFAULT_UPDATE",
+  "item_id": "item123",
+  "error": null,
+  "new_holdings": 3
+}
+```
+
+**Webhook Types:**
+- `HOLDINGS` with `DEFAULT_UPDATE`: New or updated holdings data available
+- `INVESTMENTS_TRANSACTIONS` with `DEFAULT_UPDATE`: New investment transactions available
+- `ITEM`: Item-level events (errors, pending expiration, etc.)
+- `TRANSACTIONS`: Regular banking transaction updates
+
+**Response:**
+```json
+{
+  "received": true
+}
+```
+
 ## ☁️ NVIDIA Cloud Services
 
 ### List Models
