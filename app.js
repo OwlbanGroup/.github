@@ -27,6 +27,7 @@ const {
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { validateRequest, preventSQLInjection, preventXSS } = require('./middleware/validation');
 
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
@@ -78,12 +79,10 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// MongoDB connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard', {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-}).then(() => console.log('MongoDB connected'))
-  .catch(err => console.error('MongoDB connection error:', err));
+// MongoDB connection (graceful - app works without it)
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard')
+  .then(() => console.log('✅ MongoDB connected'))
+  .catch(err => console.warn('⚠️ MongoDB connection error (app will continue without DB):', err.message));
 
 // User schema
 const userSchema = new mongoose.Schema({
@@ -119,15 +118,56 @@ const limiter = rateLimit({
 });
 app.use(limiter);
 
+// Security middleware
+app.use(preventSQLInjection);
+app.use(preventXSS);
+
 // API Versioning Middleware - only apply to API routes
 app.use('/api', validateApiVersion);
 app.use('/api', ensureCompatibility);
 app.use('/api', formatResponse);
 
-// Redis client for caching
-const redisClient = createClient();
-redisClient.on('error', (err) => console.log('Redis Client Error', err));
-redisClient.connect();
+// Redis client for caching (graceful - app works without it)
+let redisClient = null;
+let redisAvailable = false;
+
+async function initRedis() {
+  try {
+    redisClient = createClient({
+      url: process.env.REDIS_URL || 'redis://localhost:6379',
+      socket: {
+        reconnectStrategy: (retries) => {
+          if (retries > 3) {
+            console.warn('⚠️ Redis max retries reached, running without cache');
+            return false; // stop retrying
+          }
+          return Math.min(retries * 500, 3000); // exponential backoff
+        },
+        connectTimeout: 5000
+      }
+    });
+
+    redisClient.on('error', (err) => {
+      if (redisAvailable) {
+        console.warn('⚠️ Redis connection lost:', err.message);
+        redisAvailable = false;
+      }
+    });
+
+    redisClient.on('ready', () => {
+      console.log('✅ Redis connected');
+      redisAvailable = true;
+    });
+
+    await redisClient.connect();
+  } catch (err) {
+    console.warn('⚠️ Redis not available (app will continue without cache):', err.message);
+    redisClient = null;
+    redisAvailable = false;
+  }
+}
+
+initRedis();
 
 // Google Cloud AI Platform
 const predictionServiceClient = new PredictionServiceClient();
@@ -163,7 +203,7 @@ const authenticateToken = (req, res, next) => {
 };
 
 // Auth endpoints
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', validateRequest('register'), async (req, res) => {
     const { username, password } = req.body;
     if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
@@ -180,7 +220,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', validateRequest('login'), async (req, res) => {
     const { username, password } = req.body;
     try {
         const user = await User.findOne({ username });
@@ -570,7 +610,7 @@ const HF_API_KEY = process.env.HF_API_KEY || 'YOUR_HUGGINGFACE_API_KEY'; // Set 
 
 // Protected AI Endpoints
 // Text Generation
-app.post('/api/ai/text-generation', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/text-generation', authenticateToken, validateRequest('aiTextGeneration'), async (req, res) => {
     try {
         const { prompt } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/gpt2', {
@@ -586,7 +626,7 @@ app.post('/api/ai/text-generation', authenticateToken, express.json(), async (re
 });
 
 // Image Generation (using Stable Diffusion)
-app.post('/api/ai/image-generation', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/image-generation', authenticateToken, validateRequest('aiImageGeneration'), async (req, res) => {
     try {
         const { prompt } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/CompVis/stable-diffusion-v1-4', {
@@ -603,7 +643,7 @@ app.post('/api/ai/image-generation', authenticateToken, express.json(), async (r
 });
 
 // Code Completion
-app.post('/api/ai/code-completion', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/code-completion', authenticateToken, validateRequest('aiCodeCompletion'), async (req, res) => {
     try {
         const { code } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/microsoft/CodeGPT-small-py', {
@@ -619,7 +659,7 @@ app.post('/api/ai/code-completion', authenticateToken, express.json(), async (re
 });
 
 // Sentiment Analysis
-app.post('/api/ai/sentiment-analysis', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/sentiment-analysis', authenticateToken, validateRequest('aiSentimentAnalysis'), async (req, res) => {
     try {
         const { text } = req.body;
         const response = await axios.post('https://api-inference.huggingface.co/models/cardiffnlp/twitter-roberta-base-sentiment', {
@@ -639,7 +679,7 @@ const openai = new OpenAI({
 });
 
 // OpenAI Chat Completion
-app.post('/api/ai/openai-chat', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/openai-chat', authenticateToken, validateRequest('openaiChat'), async (req, res) => {
     try {
         const { messages } = req.body;
         const completion = await openai.chat.completions.create({
@@ -653,7 +693,7 @@ app.post('/api/ai/openai-chat', authenticateToken, express.json(), async (req, r
 });
 
 // OpenAI Image Generation
-app.post('/api/ai/openai-image', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/openai-image', authenticateToken, validateRequest('openaiImage'), async (req, res) => {
     try {
         const { prompt } = req.body;
         const image = await openai.images.generate({
@@ -668,7 +708,7 @@ app.post('/api/ai/openai-image', authenticateToken, express.json(), async (req, 
 });
 
 // Google Cloud Vertex AI
-app.post('/api/ai/google-vertex', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/google-vertex', authenticateToken, async (req, res) => {
     try {
         const { prompt } = req.body;
         const [response] = await predictionServiceClient.predict({
@@ -682,7 +722,7 @@ app.post('/api/ai/google-vertex', authenticateToken, express.json(), async (req,
 });
 
 // Azure OpenAI
-app.post('/api/ai/azure-openai-chat', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/azure-openai-chat', authenticateToken, async (req, res) => {
     try {
         const { messages } = req.body;
         const completion = await azureOpenai.chat.completions.create({
@@ -703,7 +743,7 @@ AWS.config.update({
 });
 const sagemaker = new AWS.SageMaker();
 
-app.post('/api/ai/aws-sagemaker', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/aws-sagemaker', authenticateToken, async (req, res) => {
     try {
         const { endpointName, inputData } = req.body;
         const params = {
@@ -740,7 +780,7 @@ app.get('/api/nvidia/models', authenticateToken, async (req, res) => {
 });
 
 // NVIDIA AI Inference
-app.post('/api/nvidia/inference', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/nvidia/inference', authenticateToken, validateRequest('nvidiaInference'), async (req, res) => {
     try {
         const { model, input, parameters = {} } = req.body;
 
@@ -792,7 +832,7 @@ app.get('/api/nvidia/instances', authenticateToken, async (req, res) => {
 });
 
 // NVIDIA Model Deployment
-app.post('/api/nvidia/deploy', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/nvidia/deploy', authenticateToken, validateRequest('nvidiaDeploy'), async (req, res) => {
     try {
         const { modelId, instanceType, name } = req.body;
 
@@ -862,7 +902,7 @@ app.get('/metrics', (req, res) => {
 // Docker integration
 const docker = new Docker();
 
-app.post('/api/docker/containers', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/docker/containers', authenticateToken, async (req, res) => {
     try {
         const { image, name } = req.body;
         const container = await docker.createContainer({
@@ -903,7 +943,7 @@ const knowledgeBase = [
     "The dashboard integrates multiple AI platforms for comprehensive analysis."
 ];
 
-app.post('/api/ai/rag-query', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/rag-query', authenticateToken, async (req, res) => {
     try {
         const { query } = req.body;
 
@@ -933,7 +973,7 @@ app.post('/api/ai/rag-query', authenticateToken, express.json(), async (req, res
 });
 
 // Fine-tuning endpoint (placeholder for custom model training)
-app.post('/api/ai/fine-tune', authenticateToken, express.json(), async (req, res) => {
+app.post('/api/ai/fine-tune', authenticateToken, async (req, res) => {
     try {
         const { trainingData, modelType } = req.body;
 
@@ -1170,10 +1210,7 @@ async function getMarketNews(categories) {
 
 
 
-// Apply error handling middleware (must be last)
-app.use(errorHandler);
-
-// 404 handler for undefined routes
+// 404 handler for undefined routes (must be before errorHandler)
 app.use('*', (req, res) => {
     res.status(404).json({
         error: 'Route not found',
@@ -1182,6 +1219,9 @@ app.use('*', (req, res) => {
         timestamp: new Date().toISOString()
     });
 });
+
+// Apply error handling middleware (must be last)
+app.use(errorHandler);
 
 // Start server
 async function startServer() {

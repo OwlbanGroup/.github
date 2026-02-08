@@ -130,16 +130,10 @@ const validateRequest = (rulesName) => {
       return res.status(500).json({ error: 'Validation rules not found' });
     }
 
-    // Validate body data
+    // Validate body data (primary source for POST/PUT/PATCH)
     const bodyErrors = validateInput(req.body, rules);
 
-    // Validate query parameters
-    const queryErrors = validateInput(req.query, rules);
-
-    // Validate route parameters
-    const paramsErrors = validateInput(req.params, rules);
-
-    const allErrors = [...bodyErrors, ...queryErrors, ...paramsErrors];
+    const allErrors = [...bodyErrors];
 
     if (allErrors.length > 0) {
       return res.status(400).json({

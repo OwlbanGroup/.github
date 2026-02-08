@@ -9,28 +9,38 @@ WORKDIR /app
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001
+    adduser -S appuser -u 1001
 
 # Dependencies stage
 FROM base AS deps
 COPY package*.json ./
 RUN npm ci --only=production && npm cache clean --force
 
+# Development stage (for development builds)
+FROM base AS dev
+ENV NODE_ENV=development
+COPY package*.json ./
+RUN npm ci
+COPY . .
+USER appuser
+EXPOSE 3000
+CMD ["dumb-init", "node", "--watch", "app.js"]
+
 # Production stage
 FROM base AS production
 ENV NODE_ENV=production
 
 # Copy dependencies from deps stage
-COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=deps --chown=appuser:nodejs /app/node_modules ./node_modules
 
 # Copy application code
-COPY --chown=nextjs:nodejs . .
+COPY --chown=appuser:nodejs . .
 
 # Create logs directory with proper permissions
-RUN mkdir -p logs && chown -R nextjs:nodejs logs
+RUN mkdir -p logs && chown -R appuser:nodejs logs
 
 # Switch to non-root user
-USER nextjs
+USER appuser
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
