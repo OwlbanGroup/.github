@@ -424,6 +424,120 @@ Authorization: Bearer <token>
 }
 ```
 
+## 🏦 Investments Move (ACATS Transfer Automation)
+
+Investments Move allows you to obtain broker-sourced data to automate brokerage account transfers (ACATS for US, ATON for Canada), reduce operational complexity, and avoid rejections.
+
+### Create Investments Move Link Token
+```http
+POST /api/financial/investments-move/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user_123",
+  "maskedNumberMatchEnabled": false,
+  "statedAccountNumberEnabled": false,
+  "manualEntryEnabled": false,
+  "countryCodes": ["US"]
+}
+```
+
+**Parameters:**
+- `userId` (required): Unique identifier for the end user
+- `maskedNumberMatchEnabled` (optional): Enable Masked Number Match fallback flow. User enters full account number, verified against partial (masked) number from broker.
+- `statedAccountNumberEnabled` (optional): Enable Stated Account Number fallback flow. User enters full account number when broker cannot provide any part of it.
+- `manualEntryEnabled` (optional): Enable Manual Entry fallback flow. User manually enters all transfer information.
+- `countryCodes` (optional): Array of country codes. Supports `US` and `CA`. Defaults to `["US"]`.
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-abc123",
+  "expiration": "2026-02-09T00:00:00Z",
+  "requestId": "req_abc123"
+}
+```
+
+### Exchange Investments Move Public Token
+```http
+POST /api/financial/investments-move/exchange-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "publicToken": "public-sandbox-abc123"
+}
+```
+
+**Response:**
+```json
+{
+  "accessToken": "access-sandbox-abc123",
+  "itemId": "item_abc123"
+}
+```
+
+### Get Investments Auth Data (ACATS Transfer Information)
+```http
+GET /api/financial/investments-move/auth?accessToken=access-sandbox-abc123
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "itemId": "item_abc123",
+  "institutionId": "ins_109512",
+  "accounts": [
+    {
+      "accountId": "acc_123",
+      "accountNumber": "123456789",
+      "accountName": "Individual Brokerage",
+      "accountType": "individual",
+      "holderName": "John Doe",
+      "dtcNumber": "0123",
+      "holdings": [
+        {
+          "securityId": "sec_123",
+          "securityName": "Apple Inc.",
+          "securityType": "equity",
+          "tickerSymbol": "AAPL",
+          "quantity": 100,
+          "value": 17550.00,
+          "costBasis": 15000.00,
+          "currency": "USD"
+        }
+      ],
+      "dataSources": {
+        "accountNumber": "broker",
+        "holderName": "broker",
+        "holdings": "broker",
+        "dtcNumber": "broker"
+      }
+    }
+  ],
+  "requestId": "req_abc123",
+  "recordId": "65abc123def456"
+}
+```
+
+**Data Sources Values:**
+- `broker`: Data obtained directly from the brokerage
+- `user_masked_match`: Entered by user and verified against partial broker data
+- `user_stated`: Entered by user, no broker data available for verification
+- `manual_entry`: Manually entered by user via Manual Entry fallback flow
+
+### Fallback Flows
+
+| Flow | Description | Enable Flag |
+|------|-------------|-------------|
+| **Masked Number Match** | User enters full account number, verified against last 4 digits from broker | `maskedNumberMatchEnabled` |
+| **Stated Account Number** | User enters full account number when broker has no account number data | `statedAccountNumberEnabled` |
+| **Manual Entry** | User manually enters all ACATS transfer information | `manualEntryEnabled` |
+
+**Sandbox Testing:** Use institution Houndstooth Bank (`ins_109512`) to test fallback flows. The first enabled fallback flow is used in priority order: Masked Number Match → Stated Account Number → Manual Entry.
+
 ## ☁️ NVIDIA Cloud Services
 
 ### List Models

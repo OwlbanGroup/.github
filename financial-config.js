@@ -53,6 +53,16 @@ const financialConfig = {
     rateLimit: {
       requestsPerMinute: 100,
       requestsPerDay: 1000
+    },
+    investmentsAuth: {
+      product: 'investments_auth',
+      supportedCountries: ['US', 'CA'],
+      fallbackFlows: {
+        maskedNumberMatch: 'masked_number_match_enabled',
+        statedAccountNumber: 'stated_account_number_enabled',
+        manualEntry: 'manual_entry_enabled'
+      },
+      sandboxTestInstitution: 'ins_109512' // Houndstooth Bank
     }
   },
 
@@ -62,7 +72,8 @@ const financialConfig = {
       stockQuotes: 300, // 5 minutes
       companyData: 3600, // 1 hour
       historicalData: 1800, // 30 minutes
-      bankingData: 900 // 15 minutes
+      bankingData: 900, // 15 minutes
+      investmentsAuthData: 600 // 10 minutes
     },
     maxSize: 1000 // Maximum cache entries
   },

@@ -41,6 +41,15 @@ const validationRules = {
     modelId: { required: true, type: 'string' },
     instanceType: { required: true, type: 'string' },
     name: { required: true, type: 'string' }
+  },
+  investmentsMoveLinkToken: {
+    userId: { required: true, type: 'string', minLength: 1, maxLength: 100 }
+  },
+  investmentsMoveExchangeToken: {
+    publicToken: { required: true, type: 'string', minLength: 1 }
+  },
+  investmentsMoveAuth: {
+    accessToken: { required: true, type: 'string', minLength: 1 }
   }
 };
 

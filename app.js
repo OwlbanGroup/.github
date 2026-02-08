@@ -17,6 +17,7 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const { InvestmentsMove } = require('./financial-models');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -359,6 +360,156 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Investments Move Endpoints (ACATS / ATON Transfer Automation)
+
+// Create Plaid Link token for Investments Move (investments_auth product)
+app.post('/api/financial/investments-move/link-token', authenticateToken, async (req, res) => {
+    try {
+        const {
+            userId,
+            maskedNumberMatchEnabled = false,
+            statedAccountNumberEnabled = false,
+            manualEntryEnabled = false,
+            countryCodes = ['US']
+        } = req.body;
+
+        if (!userId) {
+            return res.status(400).json({ error: 'User ID required' });
+        }
+
+        // Validate country codes
+        const validCountryCodes = ['US', 'CA'];
+        const codes = Array.isArray(countryCodes) ? countryCodes : [countryCodes];
+        const invalidCodes = codes.filter(c => !validCountryCodes.includes(c));
+        if (invalidCodes.length > 0) {
+            return res.status(400).json({
+                error: `Invalid country codes: ${invalidCodes.join(', ')}. Investments Move supports US and CA only.`
+            });
+        }
+
+        const linkTokenResponse = await financialManager.plaid.createInvestmentsMoveLinkToken(userId, {
+            maskedNumberMatchEnabled,
+            statedAccountNumberEnabled,
+            manualEntryEnabled,
+            countryCodes: codes
+        });
+
+        res.json({
+            linkToken: linkTokenResponse.link_token,
+            expiration: linkTokenResponse.expiration,
+            requestId: linkTokenResponse.request_id
+        });
+    } catch (error) {
+        console.error('Error creating Investments Move link token:', error.message);
+        res.status(500).json({ error: 'Failed to create Investments Move link token', details: error.message });
+    }
+});
+
+// Exchange public token for Investments Move access token
+app.post('/api/financial/investments-move/exchange-token', authenticateToken, async (req, res) => {
+    try {
+        const { publicToken } = req.body;
+
+        if (!publicToken) {
+            return res.status(400).json({ error: 'Public token required' });
+        }
+
+        const exchangeResponse = await financialManager.plaid.exchangePublicToken(publicToken);
+        res.json({
+            accessToken: exchangeResponse.access_token,
+            itemId: exchangeResponse.item_id
+        });
+    } catch (error) {
+        console.error('Error exchanging Investments Move public token:', error.message);
+        res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Get Investments Auth data (ACATS transfer information)
+app.get('/api/financial/investments-move/auth', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const authData = await financialManager.plaid.getInvestmentsAuth(accessToken);
+
+        // Map and store the ACATS transfer data
+        const accounts = (authData.accounts || []).map(account => {
+            const owners = (authData.owners || []).find(o => o.account_id === account.account_id);
+            const numbers = (authData.numbers || {});
+            const acatsInfo = (numbers.acats || []).find(n => n.account_id === account.account_id);
+            const atonInfo = (numbers.aton || []).find(n => n.account_id === account.account_id);
+
+            const holdings = (authData.holdings || [])
+                .filter(h => h.account_id === account.account_id)
+                .map(h => {
+                    const security = (authData.securities || []).find(s => s.security_id === h.security_id);
+                    return {
+                        securityId: h.security_id,
+                        securityName: security ? security.name : null,
+                        securityType: security ? security.type : null,
+                        tickerSymbol: security ? security.ticker_symbol : null,
+                        quantity: h.quantity,
+                        value: h.institution_value,
+                        costBasis: h.cost_basis,
+                        currency: h.iso_currency_code || 'USD'
+                    };
+                });
+
+            // Determine data sources
+            const dataSources = authData.data_sources
+                ? (authData.data_sources[account.account_id] || {})
+                : {};
+
+            return {
+                accountId: account.account_id,
+                accountNumber: acatsInfo ? acatsInfo.account_number : (atonInfo ? atonInfo.account_number : null),
+                accountName: account.name,
+                accountType: account.subtype || account.type,
+                holderName: owners ? (owners.names || []).join(', ') : null,
+                dtcNumber: acatsInfo ? acatsInfo.dtc_number : null,
+                holdings,
+                dataSources: {
+                    accountNumber: dataSources.account_number || 'broker',
+                    holderName: dataSources.holder_name || 'broker',
+                    holdings: dataSources.holdings || 'broker',
+                    dtcNumber: dataSources.dtc_number || 'broker'
+                }
+            };
+        });
+
+        // Persist the transfer data
+        const investmentsMoveRecord = await InvestmentsMove.findOneAndUpdate(
+            { itemId: authData.item.item_id },
+            {
+                userId: req.user.id || req.user._id || req.user.username,
+                itemId: authData.item.item_id,
+                accounts,
+                institution: {
+                    institutionId: authData.item.institution_id,
+                    name: authData.item.institution_name || authData.item.institution_id
+                },
+                updatedAt: new Date()
+            },
+            { upsert: true, new: true }
+        );
+
+        res.json({
+            itemId: authData.item.item_id,
+            institutionId: authData.item.institution_id,
+            accounts,
+            requestId: authData.request_id,
+            recordId: investmentsMoveRecord._id
+        });
+    } catch (error) {
+        console.error('Error fetching Investments Move auth data:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investments auth data', details: error.message });
     }
 });
 

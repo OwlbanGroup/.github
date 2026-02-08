@@ -5,7 +5,7 @@
 
 const axios = require('axios');
 const { financialConfig, providerStatus, rateLimiters } = require('./financial-config');
-const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews } = require('./financial-models');
+const { StockQuote, FinancialMetrics, BankingTransaction, MarketNews, InvestmentsMove } = require('./financial-models');
 
 // Rate limiting utility
 const checkRateLimit = (provider) => {
@@ -335,6 +335,47 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async createInvestmentsMoveLinkToken(userId, options = {}) {
+    const {
+      maskedNumberMatchEnabled = false,
+      statedAccountNumberEnabled = false,
+      manualEntryEnabled = false,
+      countryCodes = ['US']
+    } = options;
+
+    const data = {
+      user: { client_user_id: userId },
+      client_name: 'AI Dashboard',
+      products: ['investments_auth'],
+      country_codes: countryCodes,
+      language: 'en'
+    };
+
+    // Add fallback flow configuration
+    if (maskedNumberMatchEnabled || statedAccountNumberEnabled || manualEntryEnabled) {
+      data.investments_auth = {};
+      if (maskedNumberMatchEnabled) {
+        data.investments_auth.masked_number_match_enabled = true;
+      }
+      if (statedAccountNumberEnabled) {
+        data.investments_auth.stated_account_number_enabled = true;
+      }
+      if (manualEntryEnabled) {
+        data.investments_auth.manual_entry_enabled = true;
+      }
+    }
+
+    return await this.makeRequest('/link/token/create', data);
+  }
+
+  async getInvestmentsAuth(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/auth/get', data);
   }
 }
 

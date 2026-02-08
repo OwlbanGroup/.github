@@ -340,6 +340,106 @@ const marketNewsSchema = new mongoose.Schema({
   }
 });
 
+// Investments Move (ACATS Transfer) Schema
+const investmentsMoveSchema = new mongoose.Schema({
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  itemId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  accounts: [{
+    accountId: {
+      type: String,
+      required: true
+    },
+    accountNumber: String,
+    accountName: String,
+    accountType: {
+      type: String,
+      enum: [
+        'individual', 'joint', 'ira', 'roth_ira', 'sep_ira',
+        'simple_ira', '401k', '403b', '457b', 'trust',
+        'custodial', 'ugma', 'utma', 'corporate', 'other'
+      ]
+    },
+    holderName: String,
+    dtcNumber: String,
+    holdings: [{
+      securityId: String,
+      securityName: String,
+      securityType: {
+        type: String,
+        enum: [
+          'equity', 'etf', 'mutual_fund', 'fixed_income',
+          'option', 'cash', 'other'
+        ]
+      },
+      tickerSymbol: String,
+      quantity: Number,
+      value: Number,
+      costBasis: Number,
+      currency: {
+        type: String,
+        default: 'USD'
+      }
+    }],
+    dataSources: {
+      accountNumber: {
+        type: String,
+        enum: ['broker', 'user_masked_match', 'user_stated', 'manual_entry'],
+        default: 'broker'
+      },
+      holderName: {
+        type: String,
+        enum: ['broker', 'user_stated', 'manual_entry'],
+        default: 'broker'
+      },
+      holdings: {
+        type: String,
+        enum: ['broker', 'manual_entry'],
+        default: 'broker'
+      },
+      dtcNumber: {
+        type: String,
+        enum: ['broker', 'manual_entry'],
+        default: 'broker'
+      }
+    }
+  }],
+  institution: {
+    institutionId: String,
+    name: String
+  },
+  transferStatus: {
+    type: String,
+    enum: ['pending', 'submitted', 'in_progress', 'completed', 'rejected', 'cancelled'],
+    default: 'pending'
+  },
+  fallbackFlowUsed: {
+    type: String,
+    enum: ['none', 'masked_number_match', 'stated_account_number', 'manual_entry'],
+    default: 'none'
+  },
+  country: {
+    type: String,
+    enum: ['US', 'CA'],
+    default: 'US'
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  }
+});
+
 // Create indexes for better performance
 stockQuoteSchema.index({ symbol: 1, lastUpdated: -1 });
 stockQuoteSchema.index({ 'price.current': 1 });
@@ -365,6 +465,10 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+investmentsMoveSchema.index({ userId: 1, createdAt: -1 });
+investmentsMoveSchema.index({ transferStatus: 1 });
+investmentsMoveSchema.index({ 'accounts.accountId': 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +477,7 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const InvestmentsMove = mongoose.model('InvestmentsMove', investmentsMoveSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +486,6 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  InvestmentsMove
 };
