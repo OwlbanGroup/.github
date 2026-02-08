@@ -399,6 +399,96 @@ Authorization: Bearer <token>
 }
 ```
 
+### Investment Holdings
+```http
+GET /api/financial/investments/holdings?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "holdings": [
+    {
+      "account_id": "k67E4xKvMlhmleEa4pg9hlwGGNnnEeixPolGm",
+      "cost_basis": 10,
+      "institution_price": 10.42,
+      "institution_price_as_of": null,
+      "institution_value": 20.84,
+      "iso_currency_code": "USD",
+      "quantity": 2,
+      "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+      "unofficial_currency_code": null
+    }
+  ],
+  "securities": [
+    {
+      "close_price": 10.42,
+      "close_price_as_of": null,
+      "cusip": "258620103",
+      "institution_id": null,
+      "institution_security_id": null,
+      "is_cash_equivalent": false,
+      "isin": "US2586201038",
+      "iso_currency_code": "USD",
+      "name": "DoubleLine Total Return Bond Fund",
+      "proxy_security_id": null,
+      "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+      "sedol": null,
+      "ticker_symbol": "DBLTX",
+      "type": "mutual fund",
+      "unofficial_currency_code": null,
+      "market_identifier_code": "XNAS",
+      "option_contract": null
+    }
+  ],
+  "accounts": [],
+  "summary": {
+    "totalHoldings": 1,
+    "totalSecurities": 1,
+    "totalAccounts": 1,
+    "totalValue": 20.84
+  },
+  "timestamp": "2026-02-08T12:00:00.000Z"
+}
+```
+
+### Investment Transactions
+```http
+GET /api/financial/investments/transactions?accessToken=plaid_access_token&startDate=2025-01-01&endDate=2026-02-08
+Authorization: Bearer <token>
+```
+
+**Response:**
+```json
+{
+  "investmentTransactions": [
+    {
+      "account_id": "rz99ex9ZQotvnjXdgQLEsR81e3ArPgulVWjGj",
+      "amount": -8.72,
+      "cancel_transaction_id": null,
+      "date": "2025-05-29",
+      "fees": 0,
+      "investment_transaction_id": "oq99Pz97joHQem4BNjXECev1E4B6L6sRzwANW",
+      "iso_currency_code": "USD",
+      "name": "INCOME DIV DIVIDEND RECEIVED",
+      "price": 0,
+      "quantity": 0,
+      "security_id": "eW4jmnjd6AtjxXVrjmj6SX1dNEdZp3Cy8RnRQ",
+      "subtype": "dividend",
+      "type": "cash",
+      "unofficial_currency_code": null
+    }
+  ],
+  "totalTransactions": 1,
+  "dateRange": {
+    "startDate": "2025-01-01",
+    "endDate": "2026-02-08"
+  },
+  "timestamp": "2026-02-08T12:00:00.000Z"
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

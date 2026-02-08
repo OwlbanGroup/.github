@@ -41,6 +41,14 @@ const validationRules = {
     modelId: { required: true, type: 'string' },
     instanceType: { required: true, type: 'string' },
     name: { required: true, type: 'string' }
+  },
+  investmentHoldings: {
+    accessToken: { required: true, type: 'string', minLength: 1 }
+  },
+  investmentTransactions: {
+    accessToken: { required: true, type: 'string', minLength: 1 },
+    startDate: { required: false, type: 'string' },
+    endDate: { required: false, type: 'string' }
   }
 };
 

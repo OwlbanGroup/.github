@@ -328,13 +328,18 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
 // Endpoint for Plaid Link token creation
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {
-        const { userId } = req.body;
+        const { userId, products } = req.body;
 
         if (!userId) {
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        // Allow callers to specify products (e.g. ['investments'] for investment accounts)
+        const requestedProducts = Array.isArray(products) && products.length > 0
+            ? products
+            : undefined; // use default in PlaidService
+
+        const linkToken = await financialManager.plaid.createLinkToken(userId, requestedProducts);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +364,62 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Endpoint for investment holdings (Plaid Investments)
+app.get('/api/financial/investments/holdings', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const data = await financialManager.getInvestmentHoldings(accessToken);
+
+        res.json({
+            holdings: data.holdings,
+            securities: data.securities,
+            accounts: data.accounts,
+            summary: {
+                totalHoldings: data.holdings.length,
+                totalSecurities: data.securities.length,
+                totalAccounts: data.accounts.length,
+                totalValue: data.holdings.reduce((sum, h) => sum + (h.institution_value || 0), 0)
+            },
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('Error fetching investment holdings:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment holdings', details: error.message });
+    }
+});
+
+// Endpoint for investment transactions (Plaid Investments)
+app.get('/api/financial/investments/transactions', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, startDate, endDate } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        // Default to last 30 days if dates not provided
+        const end = endDate || new Date().toISOString().split('T')[0];
+        const start = startDate || new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+        const data = await financialManager.getInvestmentTransactions(accessToken, start, end);
+
+        res.json({
+            investmentTransactions: data.investmentTransactions,
+            totalTransactions: data.totalTransactions,
+            dateRange: { startDate: start, endDate: end },
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        console.error('Error fetching investment transactions:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment transactions', details: error.message });
     }
 });
 
