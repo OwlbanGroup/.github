@@ -8,8 +8,8 @@ RUN apk add --no-cache dumb-init
 WORKDIR /app
 
 # Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001
+RUN addgroup -g 1001 -S appgroup && \
+    adduser -S appuser -u 1001 -G appgroup
 
 # Dependencies stage
 FROM base AS deps
@@ -21,20 +21,20 @@ FROM base AS production
 ENV NODE_ENV=production
 
 # Copy dependencies from deps stage
-COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=deps --chown=appuser:appgroup /app/node_modules ./node_modules
 
 # Copy application code
-COPY --chown=nextjs:nodejs . .
+COPY --chown=appuser:appgroup . .
 
 # Create logs directory with proper permissions
-RUN mkdir -p logs && chown -R nextjs:nodejs logs
+RUN mkdir -p logs && chown -R appuser:appgroup logs
 
 # Switch to non-root user
-USER nextjs
+USER appuser
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node healthcheck.js || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "const http = require('http'); const req = http.get('http://localhost:3000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1); }); req.on('error', () => process.exit(1)); req.setTimeout(3000, () => { req.destroy(); process.exit(1); });"
 
 # Expose port
 EXPOSE 3000

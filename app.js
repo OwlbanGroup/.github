@@ -9,12 +9,11 @@ const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 const http = require('http');
 const helmet = require('helmet');
+const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const { createClient } = require('redis');
 const { PredictionServiceClient } = require('@google-cloud/aiplatform');
-// Removed AzureOpenAI import, using OpenAI with Azure config
 const AWS = require('aws-sdk');
-const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
 const {
@@ -26,7 +25,25 @@ const {
 
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
-const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { errorHandler, notFoundHandler, asyncHandler, timeoutHandler } = require('./middleware/errorHandler');
+
+// Import production security middleware
+const {
+  configureCors,
+  requestIdMiddleware,
+  hppProtection,
+  mongoSanitization,
+  additionalSecurityHeaders,
+} = require('./middleware/security');
+
+// Import request metrics middleware
+const { metricsMiddleware, metricsHandler } = require('./middleware/metrics');
+
+// Import validation middleware
+const { preventSQLInjection, preventXSS } = require('./middleware/validation');
+
+// Import production configuration
+const { validateEnvironment, getConfig } = require('./config/production');
 
 // OpenTelemetry Distributed Tracing Setup
 let tracer, span;
@@ -67,84 +84,152 @@ try {
     console.warn('⚠️ OpenTelemetry not available:', error.message);
 }
 
+// Validate environment variables at startup
+validateEnvironment();
+const config = getConfig();
+
 // NVIDIA Cloud Integration
 const nvidiaCloud = {
-  baseUrl: 'https://api.ngc.nvidia.com/v2',
-  apiKey: process.env.NVIDIA_API_KEY,
-  orgId: process.env.NVIDIA_ORG_ID
+  baseUrl: config.nvidia.baseUrl,
+  apiKey: config.nvidia.apiKey,
+  orgId: config.nvidia.orgId,
 };
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  cors: {
+    origin: config.security.allowedOrigins,
+    credentials: config.security.corsCredentials,
+  },
+  pingTimeout: 60000,
+  pingInterval: 25000,
+});
 
-// MongoDB connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard', {
-    useNewUrlParser: true,
-    useUnifiedTopology: true
-}).then(() => console.log('MongoDB connected'))
-  .catch(err => console.error('MongoDB connection error:', err));
+// MongoDB connection with production-ready options
+mongoose.connect(config.database.mongoUri, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 5000,
+    socketTimeoutMS: 45000,
+}).then(() => console.log('✅ MongoDB connected'))
+  .catch(err => {
+    console.error('❌ MongoDB connection error:', err);
+    if (config.isProduction) process.exit(1);
+  });
 
 // User schema
 const userSchema = new mongoose.Schema({
-    username: { type: String, required: true, unique: true },
-    password: { type: String, required: true }
-});
+    username: { type: String, required: true, unique: true, trim: true, minlength: 3, maxlength: 50 },
+    password: { type: String, required: true, minlength: 6 }
+}, { timestamps: true });
 const User = mongoose.model('User', userSchema);
 
 function findAvailablePort(startPort) {
     return new Promise((resolve, reject) => {
-        const server = net.createServer();
-        server.listen(startPort, () => {
-            const port = server.address().port;
-            server.close(() => resolve(port));
+        const srv = net.createServer();
+        srv.listen(startPort, () => {
+            const port = srv.address().port;
+            srv.close(() => resolve(port));
         });
-        server.on('error', () => {
-            // Port in use, try next
+        srv.on('error', () => {
             findAvailablePort(startPort + 1).then(resolve).catch(reject);
         });
     });
 }
 
-const port = process.env.PORT || 3000;
+const port = config.server.port;
 
-// Middleware
-app.use(express.json());
-app.use(helmet()); // Security headers
+// ─── Middleware Stack (order matters) ───────────────────────────────────────
 
-// Rate limiting
+// 1. Request ID for distributed tracing
+app.use(requestIdMiddleware);
+
+// 2. Security headers (Helmet + additional)
+app.use(helmet({
+  contentSecurityPolicy: config.isProduction ? undefined : false,
+  crossOriginEmbedderPolicy: false,
+}));
+app.use(additionalSecurityHeaders);
+
+// 3. CORS
+app.use(configureCors(config.security.allowedOrigins, config.security.corsCredentials));
+
+// 4. Compression
+app.use(compression({
+  level: 6,
+  threshold: 1024, // only compress responses > 1KB
+  filter: (req, res) => {
+    if (req.headers['x-no-compression']) return false;
+    return compression.filter(req, res);
+  },
+}));
+
+// 5. Body parsing with size limits
+app.use(express.json({ limit: config.security.maxRequestBodySize }));
+app.use(express.urlencoded({ extended: true, limit: config.security.maxRequestBodySize }));
+
+// 6. Input sanitization
+app.use(mongoSanitization());
+app.use(hppProtection());
+app.use(preventSQLInjection);
+app.use(preventXSS);
+
+// 7. Request timeout
+app.use(timeoutHandler);
+
+// 8. Prometheus metrics collection
+app.use(metricsMiddleware);
+
+// 9. Rate limiting
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100 // limit each IP to 100 requests per windowMs
+    windowMs: config.security.rateLimitWindowMs,
+    max: config.security.rateLimitMax,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Too many requests, please try again later.',
+      retryAfter: Math.ceil(config.security.rateLimitWindowMs / 1000),
+    },
 });
 app.use(limiter);
 
-// API Versioning Middleware - only apply to API routes
+// 10. API Versioning Middleware - only apply to API routes
 app.use('/api', validateApiVersion);
 app.use('/api', ensureCompatibility);
 app.use('/api', formatResponse);
 
-// Redis client for caching
-const redisClient = createClient();
-redisClient.on('error', (err) => console.log('Redis Client Error', err));
-redisClient.connect();
+// Redis client for caching with reconnect strategy
+const redisClient = createClient({
+  url: config.database.redisUrl,
+  socket: {
+    reconnectStrategy: (retries) => {
+      if (retries > 10) {
+        console.error('❌ Redis max reconnection attempts reached');
+        return new Error('Redis max retries reached');
+      }
+      return Math.min(retries * 100, 3000);
+    },
+  },
+});
+redisClient.on('error', (err) => console.error('Redis Client Error:', err.message));
+redisClient.on('connect', () => console.log('✅ Redis connected'));
+redisClient.connect().catch(err => {
+  console.warn('⚠️  Redis connection failed:', err.message);
+});
 
 // Google Cloud AI Platform
 const predictionServiceClient = new PredictionServiceClient();
 
 // Azure OpenAI (using OpenAI SDK with Azure config)
-const azureOpenai = new OpenAI({
-    apiKey: process.env.AZURE_OPENAI_API_KEY || 'YOUR_AZURE_API_KEY',
-    baseURL: `${process.env.AZURE_OPENAI_ENDPOINT || 'YOUR_AZURE_ENDPOINT'}/openai/deployments/gpt-4`,
+const azureOpenai = config.ai.azureOpenaiApiKey ? new OpenAI({
+    apiKey: config.ai.azureOpenaiApiKey,
+    baseURL: `${config.ai.azureOpenaiEndpoint}/openai/deployments/gpt-4`,
     defaultQuery: { 'api-version': '2023-12-01-preview' },
-    defaultHeaders: { 'api-key': process.env.AZURE_OPENAI_API_KEY || 'YOUR_AZURE_API_KEY' },
-});
+    defaultHeaders: { 'api-key': config.ai.azureOpenaiApiKey },
+}) : null;
 
 // JWT Secret
-const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret';
-
-// In-memory user store (replace with database in production)
-const users = [];
+const JWT_SECRET = config.auth.jwtSecret;
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
@@ -566,7 +651,7 @@ app.get('/api/gpu', (req, res) => {
 });
 
 // AI Endpoints using Hugging Face Inference API
-const HF_API_KEY = process.env.HF_API_KEY || 'YOUR_HUGGINGFACE_API_KEY'; // Set in environment
+const HF_API_KEY = config.ai.hfApiKey || '';
 
 // Protected AI Endpoints
 // Text Generation
@@ -635,7 +720,7 @@ app.post('/api/ai/sentiment-analysis', authenticateToken, express.json(), async 
 
 // OpenAI Integration
 const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY || 'YOUR_OPENAI_API_KEY'
+    apiKey: config.ai.openaiApiKey || '',
 });
 
 // OpenAI Chat Completion
@@ -684,6 +769,9 @@ app.post('/api/ai/google-vertex', authenticateToken, express.json(), async (req,
 // Azure OpenAI
 app.post('/api/ai/azure-openai-chat', authenticateToken, express.json(), async (req, res) => {
     try {
+        if (!azureOpenai) {
+            return res.status(503).json({ error: 'Azure OpenAI not configured' });
+        }
         const { messages } = req.body;
         const completion = await azureOpenai.chat.completions.create({
             model: 'gpt-4',
@@ -697,9 +785,9 @@ app.post('/api/ai/azure-openai-chat', authenticateToken, express.json(), async (
 
 // AWS SageMaker
 AWS.config.update({
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    region: process.env.AWS_REGION || 'us-east-1'
+    accessKeyId: config.ai.awsAccessKeyId,
+    secretAccessKey: config.ai.awsSecretAccessKey,
+    region: config.ai.awsRegion,
 });
 const sagemaker = new AWS.SageMaker();
 
@@ -839,25 +927,8 @@ app.get('/api/nvidia/org', authenticateToken, async (req, res) => {
     }
 });
 
-// Prometheus metrics
-const register = new promClient.Registry();
-promClient.collectDefaultMetrics({ register });
-const httpRequestDuration = new promClient.Histogram({
-    name: 'http_request_duration_seconds',
-    help: 'Duration of HTTP requests in seconds',
-    labelNames: ['method', 'route', 'status_code'],
-    buckets: [0.1, 0.5, 1, 2, 5]
-});
-register.registerMetric(httpRequestDuration);
-
-// Metrics endpoint
-app.get('/metrics', (req, res) => {
-    res.set('Content-Type', register.contentType);
-    register.metrics().then(metrics => res.end(metrics)).catch(error => {
-        logError(error, req, 'Metrics endpoint');
-        res.status(500).json({ error: 'Failed to retrieve metrics' });
-    });
-});
+// Metrics endpoint (served by centralized metrics middleware)
+app.get('/metrics', metricsHandler);
 
 // Docker integration
 const docker = new Docker();
@@ -1170,11 +1241,8 @@ async function getMarketNews(categories) {
 
 
 
-// Apply error handling middleware (must be last)
-app.use(errorHandler);
-
-// 404 handler for undefined routes
-app.use('*', (req, res) => {
+// 404 handler for undefined routes (must be before error handler)
+app.use('*', (req, res, next) => {
     res.status(404).json({
         error: 'Route not found',
         path: req.originalUrl,
@@ -1183,40 +1251,85 @@ app.use('*', (req, res) => {
     });
 });
 
-// Start server
+// Global error handling middleware (must be last)
+app.use(errorHandler);
+
+// ─── Graceful Shutdown ──────────────────────────────────────────────────────
+
+let isShuttingDown = false;
+
+async function gracefulShutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+
+    console.log(`\n${signal} received. Starting graceful shutdown...`);
+    logInfo(`Graceful shutdown initiated by ${signal}`);
+
+    const shutdownTimeout = setTimeout(() => {
+        console.error('❌ Graceful shutdown timed out, forcing exit');
+        process.exit(1);
+    }, config.gracefulShutdown.timeoutMs);
+
+    try {
+        // 1. Stop accepting new connections
+        await new Promise((resolve) => {
+            server.close(resolve);
+            console.log('  ✓ HTTP server stopped accepting connections');
+        });
+
+        // 2. Close WebSocket connections
+        io.close();
+        console.log('  ✓ WebSocket connections closed');
+
+        // 3. Close Redis
+        try {
+            await redisClient.quit();
+            console.log('  ✓ Redis connection closed');
+        } catch (err) {
+            console.warn('  ⚠ Redis disconnect error:', err.message);
+        }
+
+        // 4. Close MongoDB
+        try {
+            await mongoose.connection.close();
+            console.log('  ✓ MongoDB connection closed');
+        } catch (err) {
+            console.warn('  ⚠ MongoDB disconnect error:', err.message);
+        }
+
+        clearTimeout(shutdownTimeout);
+        console.log('✅ Graceful shutdown complete');
+        process.exit(0);
+    } catch (error) {
+        console.error('❌ Error during shutdown:', error);
+        clearTimeout(shutdownTimeout);
+        process.exit(1);
+    }
+}
+
+// ─── Server Startup ─────────────────────────────────────────────────────────
+
 async function startServer() {
     try {
-        // Find available port if needed
         const finalPort = await findAvailablePort(port);
         if (finalPort !== port) {
             console.log(`Port ${port} in use, using ${finalPort} instead`);
         }
 
-        server.listen(finalPort, () => {
-            console.log(`✅ AI Dashboard Server running at http://localhost:${finalPort}`);
-            console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
-            console.log(`🔗 WebSocket server enabled for real-time features`);
-            console.log(`📈 Financial data integration active`);
-            console.log(`🤖 AI services: OpenAI, Hugging Face, Google Cloud, Azure, AWS, NVIDIA`);
-            console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
+        server.listen(finalPort, config.server.host, () => {
+            console.log(`\n🚀 AI Dashboard Server v1.0.0`);
+            console.log(`   ├─ URL:         http://${config.server.host}:${finalPort}`);
+            console.log(`   ├─ Environment: ${config.env}`);
+            console.log(`   ├─ Metrics:     http://${config.server.host}:${finalPort}/metrics`);
+            console.log(`   ├─ Health:      http://${config.server.host}:${finalPort}/health`);
+            console.log(`   ├─ WebSocket:   enabled`);
+            console.log(`   ├─ CORS:        ${config.security.allowedOrigins.join(', ')}`);
+            console.log(`   └─ Services:    OpenAI, HuggingFace, Google Cloud, Azure, AWS, NVIDIA\n`);
         });
 
-        // Handle server shutdown gracefully
-        process.on('SIGTERM', () => {
-            console.log('SIGTERM received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
-                process.exit(0);
-            });
-        });
-
-        process.on('SIGINT', () => {
-            console.log('SIGINT received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
-                process.exit(0);
-            });
-        });
+        // Register shutdown handlers
+        process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+        process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
     } catch (error) {
         console.error('❌ Failed to start server:', error);
@@ -1224,5 +1337,4 @@ async function startServer() {
     }
 }
 
-// Start the server
 startServer();
