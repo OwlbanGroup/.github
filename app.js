@@ -24,6 +24,26 @@ const {
   getVersionInfo
 } = require('./middleware/apiVersioning');
 
+// Import Business Services
+const {
+  BusinessEntity,
+  BusinessBankAccount,
+  FundingApplication,
+  Invoice,
+  Payroll,
+  LegalDocument,
+  ComplianceTracker,
+  BusinessEntityService,
+  BankingService,
+  FundingService,
+  InvoiceService,
+  PayrollService,
+  LegalService,
+  ComplianceService
+} = require('./business-services');
+
+const { BusinessAnalyticsService } = require('./business-analytics');
+
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
@@ -148,6 +168,16 @@ const users = [];
 
 // Initialize Financial Data Manager
 const financialManager = new FinancialDataManager();
+
+// Initialize Business Services
+const businessEntityService = new BusinessEntityService();
+const bankingService = new BankingService();
+const fundingService = new FundingService();
+const invoiceService = new InvoiceService();
+const payrollService = new PayrollService();
+const legalService = new LegalService();
+const complianceService = new ComplianceService();
+const analyticsService = new BusinessAnalyticsService();
 
 // Middleware to verify JWT
 const authenticateToken = (req, res, next) => {
@@ -1169,6 +1199,309 @@ async function getMarketNews(categories) {
 }
 
 
+
+// ===========================================
+// BUSINESS MANAGEMENT API ROUTES
+// ===========================================
+
+// Business Entity Management
+app.post('/api/business/register', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username; // Using username as userId
+        const business = await businessEntityService.registerBusiness(userId, req.body);
+        res.status(201).json(business);
+    } catch (error) {
+        logger.error('Business registration error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/entities', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.username;
+        const businesses = await BusinessEntity.find({ userId });
+        res.json(businesses);
+    } catch (error) {
+        logger.error('Get businesses error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/dashboard', authenticateToken, async (req, res) => {
+    try {
+        const dashboard = await businessEntityService.getBusinessDashboard(req.params.businessId);
+        res.json(dashboard);
+    } catch (error) {
+        logger.error('Dashboard error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/ein', authenticateToken, async (req, res) => {
+    try {
+        const ein = await businessEntityService.generateEIN(req.params.businessId);
+        res.json({ ein });
+    } catch (error) {
+        logger.error('EIN generation error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Banking
+app.get('/api/business/:businessId/banking/accounts', authenticateToken, async (req, res) => {
+    try {
+        const accounts = await BusinessBankAccount.find({ businessId: req.params.businessId });
+        res.json(accounts);
+    } catch (error) {
+        logger.error('Get bank accounts error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/banking/accounts', authenticateToken, async (req, res) => {
+    try {
+        const account = await bankingService.createBusinessAccount(req.params.businessId, req.body);
+        res.status(201).json(account);
+    } catch (error) {
+        logger.error('Create bank account error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/banking/accounts/:accountId/transaction', authenticateToken, async (req, res) => {
+    try {
+        const account = await bankingService.recordTransaction(req.params.accountId, req.body);
+        res.json(account);
+    } catch (error) {
+        logger.error('Transaction error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/banking/link-plaid', authenticateToken, async (req, res) => {
+    try {
+        const { plaidPublicToken } = req.body;
+        const account = await bankingService.linkPlaidAccount(req.params.businessId, plaidPublicToken);
+        res.status(201).json(account);
+    } catch (error) {
+        logger.error('Plaid linking error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Funding
+app.post('/api/business/:businessId/funding/apply', authenticateToken, async (req, res) => {
+    try {
+        const application = await fundingService.submitFundingApplication(req.params.businessId, req.body);
+        res.status(201).json(application);
+    } catch (error) {
+        logger.error('Funding application error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/funding/applications', authenticateToken, async (req, res) => {
+    try {
+        const applications = await FundingApplication.find({ businessId: req.params.businessId });
+        res.json(applications);
+    } catch (error) {
+        logger.error('Get funding applications error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/funding/:applicationId/approve', authenticateToken, async (req, res) => {
+    try {
+        const application = await fundingService.processApproval(req.params.applicationId, req.body);
+        res.json(application);
+    } catch (error) {
+        logger.error('Funding approval error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/funding/:applicationId/disburse', authenticateToken, async (req, res) => {
+    try {
+        const { bankAccountId } = req.body;
+        const result = await fundingService.disburseFunds(req.params.applicationId, bankAccountId);
+        res.json(result);
+    } catch (error) {
+        logger.error('Fund disbursement error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Invoicing
+app.post('/api/business/:businessId/invoicing/create', authenticateToken, async (req, res) => {
+    try {
+        const invoice = await invoiceService.createInvoice(req.params.businessId, req.body);
+        res.status(201).json(invoice);
+    } catch (error) {
+        logger.error('Invoice creation error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/invoicing/list', authenticateToken, async (req, res) => {
+    try {
+        const invoices = await Invoice.find({ businessId: req.params.businessId }).sort({ createdAt: -1 });
+        res.json(invoices);
+    } catch (error) {
+        logger.error('Get invoices error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/invoicing/:invoiceId/send', authenticateToken, async (req, res) => {
+    try {
+        const invoice = await invoiceService.sendInvoice(req.params.invoiceId);
+        res.json(invoice);
+    } catch (error) {
+        logger.error('Send invoice error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/invoicing/:invoiceId/payment', authenticateToken, async (req, res) => {
+    try {
+        const invoice = await invoiceService.recordPayment(req.params.invoiceId, req.body);
+        res.json(invoice);
+    } catch (error) {
+        logger.error('Record payment error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/invoicing/analytics', authenticateToken, async (req, res) => {
+    try {
+        const analytics = await invoiceService.getInvoiceAnalytics(req.params.businessId);
+        res.json(analytics);
+    } catch (error) {
+        logger.error('Invoice analytics error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Payroll
+app.post('/api/business/:businessId/payroll/process', authenticateToken, async (req, res) => {
+    try {
+        const payroll = await payrollService.processPayroll(req.params.businessId, req.body);
+        res.status(201).json(payroll);
+    } catch (error) {
+        logger.error('Payroll processing error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/payroll/:payrollId/approve', authenticateToken, async (req, res) => {
+    try {
+        const payroll = await payrollService.approvePayroll(req.params.payrollId);
+        res.json(payroll);
+    } catch (error) {
+        logger.error('Payroll approval error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/payroll/:payrollId/disburse', authenticateToken, async (req, res) => {
+    try {
+        const { bankAccountId } = req.body;
+        const result = await payrollService.disbursePayroll(req.params.payrollId, bankAccountId);
+        res.json(result);
+    } catch (error) {
+        logger.error('Payroll disbursement error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Legal Documents
+app.post('/api/business/:businessId/legal/generate', authenticateToken, async (req, res) => {
+    try {
+        const document = await legalService.generateDocument(req.params.businessId, req.body);
+        res.status(201).json(document);
+    } catch (error) {
+        logger.error('Document generation error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/legal/documents', authenticateToken, async (req, res) => {
+    try {
+        const documents = await LegalDocument.find({ businessId: req.params.businessId }).sort({ createdAt: -1 });
+        res.json(documents);
+    } catch (error) {
+        logger.error('Get legal documents error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/legal/:documentId/sign', authenticateToken, async (req, res) => {
+    try {
+        const document = await legalService.recordSignature(req.params.documentId, req.body);
+        res.json(document);
+    } catch (error) {
+        logger.error('Document signing error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Compliance
+app.get('/api/business/:businessId/compliance/report', authenticateToken, async (req, res) => {
+    try {
+        const report = await complianceService.getComplianceReport(req.params.businessId);
+        res.json(report);
+    } catch (error) {
+        logger.error('Compliance report error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/compliance/upcoming', authenticateToken, async (req, res) => {
+    try {
+        const daysAhead = parseInt(req.query.days) || 30;
+        const upcoming = await complianceService.getUpcomingDeadlines(req.params.businessId, daysAhead);
+        res.json(upcoming);
+    } catch (error) {
+        logger.error('Get upcoming compliance error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/business/:businessId/compliance/:complianceId/complete', authenticateToken, async (req, res) => {
+    try {
+        const compliance = await complianceService.markCompleted(req.params.complianceId, req.body);
+        res.json(compliance);
+    } catch (error) {
+        logger.error('Complete compliance error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Business Analytics & AI Advisory
+app.get('/api/business/:businessId/analytics/metrics', authenticateToken, async (req, res) => {
+    try {
+        const timeframe = req.query.timeframe || 'monthly';
+        const metrics = await analyticsService.getBusinessMetrics(req.params.businessId, timeframe);
+        res.json(metrics);
+    } catch (error) {
+        logger.error('Business metrics error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.get('/api/business/:businessId/analytics/summary', authenticateToken, async (req, res) => {
+    try {
+        const summary = await analyticsService.generateExecutiveSummary(req.params.businessId);
+        res.json(summary);
+    } catch (error) {
+        logger.error('Executive summary error:', error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// ===========================================
+// END BUSINESS MANAGEMENT API ROUTES
+// ===========================================
 
 // Apply error handling middleware (must be last)
 app.use(errorHandler);
