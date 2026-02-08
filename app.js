@@ -328,13 +328,16 @@ app.get('/api/financial/banking/transactions', authenticateToken, async (req, re
 // Endpoint for Plaid Link token creation
 app.post('/api/financial/banking/link-token', authenticateToken, async (req, res) => {
     try {
-        const { userId } = req.body;
+        const { userId, products } = req.body;
 
         if (!userId) {
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        // Default products, but allow override from request
+        const requestedProducts = products || ['transactions', 'accounts'];
+
+        const linkToken = await financialManager.plaid.createLinkToken(userId, requestedProducts);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +362,54 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Endpoint for investment holdings
+app.get('/api/financial/investments/holdings', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const holdings = await financialManager.getInvestmentHoldings(accessToken);
+        res.json(holdings);
+    } catch (error) {
+        console.error('Error fetching investment holdings:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment holdings', details: error.message });
+    }
+});
+
+// Endpoint for investment transactions
+app.get('/api/financial/investments/transactions', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, startDate, endDate, count, offset } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        if (!startDate || !endDate) {
+            return res.status(400).json({ error: 'Start date and end date required' });
+        }
+
+        const options = {};
+        if (count) options.count = parseInt(count);
+        if (offset) options.offset = parseInt(offset);
+
+        const transactions = await financialManager.getInvestmentTransactions(
+            accessToken,
+            startDate,
+            endDate,
+            options
+        );
+
+        res.json(transactions);
+    } catch (error) {
+        console.error('Error fetching investment transactions:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment transactions', details: error.message });
     }
 });
 

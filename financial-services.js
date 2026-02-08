@@ -299,11 +299,11 @@ class PlaidService {
     }
   }
 
-  async createLinkToken(userId) {
+  async createLinkToken(userId, products = ['transactions', 'accounts']) {
     const data = {
       user: { client_user_id: userId },
       client_name: 'AI Dashboard',
-      products: ['transactions', 'accounts'],
+      products: products,
       country_codes: ['US'],
       language: 'en'
     };
@@ -335,6 +335,34 @@ class PlaidService {
     };
 
     return await this.makeRequest('/transactions/get', data);
+  }
+
+  async getInvestmentHoldings(accessToken) {
+    const data = {
+      access_token: accessToken
+    };
+
+    return await this.makeRequest('/investments/holdings/get', data);
+  }
+
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    const data = {
+      access_token: accessToken,
+      start_date: startDate,
+      end_date: endDate
+    };
+
+    if (options.count) {
+      data.options = data.options || {};
+      data.options.count = options.count;
+    }
+
+    if (options.offset) {
+      data.options = data.options || {};
+      data.options.offset = options.offset;
+    }
+
+    return await this.makeRequest('/investments/transactions/get', data);
   }
 }
 
@@ -460,6 +488,26 @@ class FinancialDataManager {
       return 'expense';
     } else {
       return 'income';
+    }
+  }
+
+  async getInvestmentHoldings(accessToken) {
+    try {
+      const data = await this.plaid.getInvestmentHoldings(accessToken);
+      return data;
+    } catch (error) {
+      console.error('Error fetching investment holdings:', error.message);
+      throw error;
+    }
+  }
+
+  async getInvestmentTransactions(accessToken, startDate, endDate, options = {}) {
+    try {
+      const data = await this.plaid.getInvestmentTransactions(accessToken, startDate, endDate, options);
+      return data;
+    } catch (error) {
+      console.error('Error fetching investment transactions:', error.message);
+      throw error;
     }
   }
 
