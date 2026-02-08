@@ -514,6 +514,217 @@ app.get('/api/profits', authenticateToken, async (req, res) => {
     }
 });
 
+// Endpoint for products catalog (Plaid-style product listing)
+app.get('/api/products', (req, res) => {
+    try {
+        const products = [
+            {
+                id: 'assets',
+                name: 'Assets',
+                category: 'ASSETS',
+                status: 'requested',
+                description: 'Point-in-time snapshots of users\' finances. Access detailed borrower information directly from their bank account and gather an in-depth snapshot of a borrowers\' finances.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'auth',
+                name: 'Auth',
+                category: 'AUTH',
+                status: 'requested',
+                description: 'Instantly verify bank accounts. Verify account ownership and share bank account information from 12K+ financial institutions in the U.S., Canada, and Europe.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'balance',
+                name: 'Balance',
+                category: 'BALANCE',
+                status: 'requested',
+                description: 'Verify real-time account balances. Enables access either via the Balance endpoint, or through the Signal payments risk platform to reduce the risk of insufficient funds.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'consumer-report-base',
+                name: 'Consumer Report - Base',
+                category: 'CONSUMER REPORT - BASE',
+                status: 'requested',
+                description: 'Base report for cash flow insights. Fill in the gaps with real-time, consumer-permissioned reports powered by Plaid Check, a consumer reporting agency (US).',
+                usage: null
+            },
+            {
+                id: 'income-insights',
+                name: 'Income Insights (Add On)',
+                category: 'INCOME INSIGHTS (ADD ON)',
+                status: 'requested',
+                description: 'Assess financial stability with insights. Get details on categorized income streams along with ready-made, model-driven attributes like historical gross and net income (US).',
+                usage: null
+            },
+            {
+                id: 'partner-insights',
+                name: 'Partner Insights (Add On)',
+                category: 'PARTNER INSIGHTS (ADD ON)',
+                status: 'requested',
+                description: 'View credit card and mortgage data. Get off-the-shelf cash flow risk scores based on de-identified deposit account data (US).',
+                usage: null
+            },
+            {
+                id: 'enrich',
+                name: 'Enrich',
+                category: 'ENRICH',
+                status: 'trial',
+                description: 'Turn messy transaction data into user insights. Cleanse, categorize, and enhance data generated from your card products and bank accounts, or from non-Plaid sources (US, CA).',
+                usage: { current: 0, limit: 50 }
+            },
+            {
+                id: 'identity',
+                name: 'Identity',
+                category: 'IDENTITY',
+                status: 'requested',
+                description: 'Verify bank account ownership. Verify new user identities using bank data and reduce fraud losses and help prevent account takeover.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'identity-match',
+                name: 'Identity Match (Add On)',
+                category: 'IDENTITY MATCH (ADD ON)',
+                status: 'requested',
+                description: 'Improve onboarding conversion. Match identity data against the owners\' identity information on connected accounts (US, CA, UK, EU).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'identity-verification',
+                name: 'Identity Verification',
+                category: 'IDENTITY VERIFICATION',
+                status: 'requested',
+                description: 'Verify good users and stop bad ones in seconds. Prevent sophisticated attacks and reduces fraud losses with an anti-fraud engine that analyzes hundreds of risk signals.',
+                usage: null
+            },
+            {
+                id: 'income',
+                name: 'Income',
+                category: 'INCOME',
+                status: 'requested',
+                description: 'Verify income and employment. Choose from one of three methods to securely verify income and employment: payroll, bank, or document uploaded data (US, CA, UK).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'investments',
+                name: 'Investments',
+                category: 'INVESTMENTS',
+                status: 'trial',
+                description: 'Build a holistic view of a user\'s investments. Gain insight into a user\'s investment accounts, including balances, holdings, and transactions that create a change in a holding (US, CA).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'investments-refresh',
+                name: 'Investments Refresh (Add On)',
+                category: 'INVESTMENTS REFRESH (ADD ON)',
+                status: 'trial',
+                description: 'Refresh investments data. Initiate an on-demand extraction to fetch the newest investment holdings and transactions (US).',
+                usage: { current: 0, limit: 200 },
+                prerequisite: 'Investments REQUIRED'
+            },
+            {
+                id: 'investments-move',
+                name: 'Investments Move',
+                category: 'INVESTMENTS MOVE',
+                status: 'trial',
+                description: 'Reduce rejections with broker-sourced data. Streamline transfers with broker-sourced account numbers, account holder names, holdings data, and DTC codes (US, CA).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'liabilities',
+                name: 'Liabilities',
+                category: 'LIABILITIES',
+                status: 'requested',
+                description: 'Access debt information. View account information for credit cards, PayPal credit accounts, private student loans, and mortgages (US, CA).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'monitor',
+                name: 'Monitor',
+                category: 'MONITOR',
+                status: 'requested',
+                description: 'Screen for fraud. Detect if your customers are on government watchlists, using modern APIs that reduce false positives and increase efficiency.',
+                usage: null
+            },
+            {
+                id: 'signal',
+                name: 'Signal Transaction Scores',
+                category: 'SIGNAL TRANSACTION SCORES',
+                status: 'requested',
+                description: 'ACH risk assessment and scoring. Enhance your risk program with two predictive scores that indicate the likelihood of an ACH return (US).',
+                usage: null
+            },
+            {
+                id: 'statements',
+                name: 'Statements',
+                category: 'STATEMENTS',
+                status: 'requested',
+                description: 'Retrieve a PDF copy of a user\'s financial statement. Simplify the process of collecting documents for loan verification purposes or rental application review purposes, among others (US).',
+                usage: null
+            },
+            {
+                id: 'transactions',
+                name: 'Transactions',
+                category: 'TRANSACTIONS',
+                status: 'requested',
+                description: 'View up to 24 months of transactions data. Use Transactions to create budgeting tools and tailored recommendations that help your users achieve their financial goals.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'recurring-transactions',
+                name: 'Recurring Transactions (Add On)',
+                category: 'RECURRING TRANSACTIONS (ADD ON)',
+                status: 'requested',
+                description: 'Fetch recurring streams. Receive a summary of the recurring expenses and deposits from a user\'s checking, savings or credit card (US, CA, UK).',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'transactions-refresh',
+                name: 'Transactions Refresh (Add On)',
+                category: 'TRANSACTIONS REFRESH (ADD ON)',
+                status: 'requested',
+                description: 'Refresh transactions data. Initiate an on-demand extraction to fetch the newest transactions. Notifies you proactively when new transactions are available.',
+                usage: { current: 0, limit: 200 }
+            },
+            {
+                id: 'transfer',
+                name: 'Transfer',
+                category: 'TRANSFER',
+                status: 'requested',
+                description: 'Transfer money safely and quickly. With Plaid Transfer, you can optimize for revenue at every stage of the user journey. ACH, RTP, and FedNow payment processing (US).',
+                usage: null
+            }
+        ];
+
+        const { search, status: filterStatus } = req.query;
+        let filtered = products;
+
+        if (search) {
+            const q = search.toLowerCase();
+            filtered = filtered.filter(p =>
+                p.name.toLowerCase().includes(q) ||
+                p.description.toLowerCase().includes(q) ||
+                p.category.toLowerCase().includes(q)
+            );
+        }
+
+        if (filterStatus) {
+            filtered = filtered.filter(p => p.status === filterStatus);
+        }
+
+        res.json({
+            products: filtered,
+            total: filtered.length,
+            productionStatus: 'under_review',
+            message: 'Production request under review. You can request more products once you\'re enabled for Production.'
+        });
+    } catch (error) {
+        console.error('Error fetching products:', error.message);
+        res.status(500).json({ error: 'Failed to fetch products', details: error.message });
+    }
+});
+
 // Endpoint for financial provider status
 app.get('/api/financial/status', authenticateToken, (req, res) => {
     try {

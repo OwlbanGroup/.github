@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products - Dashboard</title>
+    <link rel="stylesheet" href="products.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Overlay (mobile) -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-search">
+                    <span class="sidebar-search-icon">&#128269;</span>
+                    <input type="text" id="sidebarSearchInput" placeholder="Search dashboard" autocomplete="off">
+                    <span class="search-shortcut">/</span>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="index.html" class="sidebar-back-link">
+                    <span class="arrow">&#8592;</span>
+                    Back to main navigation
+                </a>
+
+                <div class="nav-divider"></div>
+
+                <!-- Company Settings -->
+                <div class="nav-section">
+                    <div class="nav-section-label">Company Settings</div>
+                    <a href="#" class="nav-item" data-page="compliance">Compliance Center</a>
+                    <a href="#" class="nav-item" data-page="oauth">US OAuth Institutions</a>
+                </div>
+
+                <!-- Team Settings -->
+                <div class="nav-section">
+                    <div class="nav-section-label">Team Settings</div>
+                    <a href="#" class="nav-item" data-page="members">Members</a>
+                    <a href="#" class="nav-item" data-page="communications">Communications</a>
+                    <a href="#" class="nav-item" data-page="sso">SSO</a>
+                    <a href="#" class="nav-item" data-page="audit">Audit Logs</a>
+                </div>
+
+                <!-- Platform Settings -->
+                <div class="nav-section">
+                    <div class="nav-section-label">Platform Settings</div>
+                    <a href="#" class="nav-item" data-page="migrations">Link Migrations</a>
+                </div>
+
+                <div class="nav-divider"></div>
+            </nav>
+
+            <!-- User section -->
+            <div class="sidebar-user">
+                <div class="sidebar-user-info">
+                    <div class="user-avatar">SB</div>
+                    <div class="user-details">
+                        <div class="user-name">Sean Broome</div>
+                        <div class="user-label">Personal</div>
+                    </div>
+                </div>
+                <div class="nav-section-label">Account</div>
+                <a href="#" class="nav-item">Profile</a>
+                <a href="#" class="nav-item">Security</a>
+                <a href="#" class="nav-item">Teams</a>
+                <div style="margin-top: 4px;">
+                    <a href="#" class="nav-item nav-item-logout">Logout</a>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Top Bar -->
+            <div class="top-bar">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">&#9776;</button>
+                    <span class="top-bar-title">Products</span>
+                </div>
+                <div class="top-bar-actions">
+                    <div class="search-products-wrapper">
+                        <span class="search-icon">&#128269;</span>
+                        <input type="text" class="search-products-input" id="searchProductsInput" placeholder="Search all products" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Content Area -->
+            <div class="content-area">
+                <!-- Header with filter tabs -->
+                <div class="content-header">
+                    <div class="content-header-left">
+                        <h2>All products</h2>
+                        <button class="btn-refresh" id="refreshBtn" title="Refresh products">
+                            <span class="refresh-icon">&#8635;</span>
+                        </button>
+                    </div>
+                    <div class="filter-tabs">
+                        <button class="filter-tab active" data-filter="all">All (<span id="productCount">0</span>)</button>
+                        <button class="filter-tab" data-filter="requested">Requested</button>
+                        <button class="filter-tab" data-filter="trial">Trial</button>
+                    </div>
+                </div>
+
+                <!-- Production notice -->
+                <div class="production-notice">
+                    <span class="notice-icon">&#9888;</span>
+                    <span>Production request under review. You can request more products once you're enabled for Production.</span>
+                </div>
+
+                <!-- Products list -->
+                <div class="products-grid" id="productsContainer">
+                    <!-- Products rendered by JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="products.js"></script>
+</body>
+</html>
