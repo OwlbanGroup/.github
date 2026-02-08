@@ -23,6 +23,7 @@ const {
   formatResponse,
   getVersionInfo
 } = require('./middleware/apiVersioning');
+const workflowRoutes = require('./workflow-routes');
 
 // Import logger and error handler
 const { logger, logError, logInfo } = require('./logger');
@@ -274,6 +275,9 @@ app.get('/api/public/gpu', (req, res) => {
         });
     });
 });
+
+// Workflow API Routes (authenticated)
+app.use('/api/workflows', authenticateToken, workflowRoutes);
 
 // Financial Data Endpoints
 

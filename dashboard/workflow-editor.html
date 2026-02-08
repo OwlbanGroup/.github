@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic Workflow Editor</title>
+  <link rel="stylesheet" href="workflow-editor.css">
+</head>
+<body class="workflow-body">
+
+  <!-- Top Bar -->
+  <div class="workflow-topbar">
+    <div class="topbar-left">
+      <a href="/" class="back-link">&larr; Dashboard</a>
+      <span class="separator">/</span>
+      <span class="breadcrumb"><a href="/workflow-editor.html">Workflows</a></span>
+      <span class="separator">/</span>
+      <input type="text" class="workflow-name-input" id="workflowName" value="Untitled" spellcheck="false">
+    </div>
+    <div class="topbar-center">
+      <span class="auto-save-indicator" id="autoSaveIndicator">
+        <span class="dot"></span>
+        <span id="autoSaveText">Auto Saved: --</span>
+      </span>
+    </div>
+    <div class="topbar-right">
+      <button class="btn btn-ghost" id="btnClear" title="Clear canvas">Clear</button>
+      <button class="btn btn-primary" id="btnRun">Run</button>
+      <button class="btn btn-ghost" id="btnToggleOutcome">Run Flow Outcome</button>
+      <button class="btn btn-ghost" id="btnShowOutcome">Show</button>
+    </div>
+  </div>
+
+  <!-- Main Layout -->
+  <div class="workflow-main">
+
+    <!-- Left Sidebar: Components -->
+    <div class="workflow-sidebar">
+      <div class="sidebar-header">
+        <h3>Components</h3>
+      </div>
+      <div class="sidebar-search">
+        <input type="text" id="componentSearch" placeholder="Search components...">
+      </div>
+      <div class="sidebar-content" id="sidebarContent">
+        <!-- AI Nodes -->
+        <div class="component-group" data-group="ai">
+          <div class="component-group-header" onclick="toggleGroup(this)">
+            <span class="arrow">&#9660;</span> AI Nodes
+          </div>
+          <div class="component-group-items">
+            <div class="component-item" draggable="true" data-type="text-generation">
+              <div class="node-icon ai">TG</div>
+              <div class="node-info">
+                <div class="node-name">Text Generation</div>
+                <div class="node-desc">Generate text with AI</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="sentiment-analysis">
+              <div class="node-icon ai">SA</div>
+              <div class="node-info">
+                <div class="node-name">Sentiment Analysis</div>
+                <div class="node-desc">Analyze text sentiment</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="openai-chat">
+              <div class="node-icon ai">CH</div>
+              <div class="node-info">
+                <div class="node-name">OpenAI Chat</div>
+                <div class="node-desc">GPT-4 chat completion</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="code-completion">
+              <div class="node-icon ai">CC</div>
+              <div class="node-info">
+                <div class="node-name">Code Completion</div>
+                <div class="node-desc">AI code completion</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="image-generation">
+              <div class="node-icon ai">IG</div>
+              <div class="node-info">
+                <div class="node-name">Image Generation</div>
+                <div class="node-desc">Generate images from text</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="rag-query">
+              <div class="node-icon ai">RQ</div>
+              <div class="node-info">
+                <div class="node-name">RAG Query</div>
+                <div class="node-desc">Retrieval-augmented generation</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Nodes -->
+        <div class="component-group" data-group="data">
+          <div class="component-group-header" onclick="toggleGroup(this)">
+            <span class="arrow">&#9660;</span> Data Nodes
+          </div>
+          <div class="component-group-items">
+            <div class="component-item" draggable="true" data-type="input">
+              <div class="node-icon data">IN</div>
+              <div class="node-info">
+                <div class="node-name">Input</div>
+                <div class="node-desc">Workflow input data</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="output">
+              <div class="node-icon data">OU</div>
+              <div class="node-info">
+                <div class="node-name">Output</div>
+                <div class="node-desc">Workflow output</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="transform">
+              <div class="node-icon data">TR</div>
+              <div class="node-info">
+                <div class="node-name">Transform</div>
+                <div class="node-desc">Transform data</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="http-request">
+              <div class="node-icon data">HR</div>
+              <div class="node-info">
+                <div class="node-name">HTTP Request</div>
+                <div class="node-desc">Make HTTP requests</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Logic Nodes -->
+        <div class="component-group" data-group="logic">
+          <div class="component-group-header" onclick="toggleGroup(this)">
+            <span class="arrow">&#9660;</span> Logic Nodes
+          </div>
+          <div class="component-group-items">
+            <div class="component-item" draggable="true" data-type="condition">
+              <div class="node-icon logic">IF</div>
+              <div class="node-info">
+                <div class="node-name">Condition</div>
+                <div class="node-desc">Conditional branching</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="loop">
+              <div class="node-icon logic">LP</div>
+              <div class="node-info">
+                <div class="node-name">Loop</div>
+                <div class="node-desc">Iterate over items</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="merge">
+              <div class="node-icon logic">MG</div>
+              <div class="node-info">
+                <div class="node-name">Merge</div>
+                <div class="node-desc">Merge multiple inputs</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="delay">
+              <div class="node-icon logic">DL</div>
+              <div class="node-info">
+                <div class="node-name">Delay</div>
+                <div class="node-desc">Wait before continuing</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Integration Nodes -->
+        <div class="component-group" data-group="integration">
+          <div class="component-group-header" onclick="toggleGroup(this)">
+            <span class="arrow">&#9660;</span> Integrations
+          </div>
+          <div class="component-group-items">
+            <div class="component-item" draggable="true" data-type="nvidia-inference">
+              <div class="node-icon integration">NV</div>
+              <div class="node-info">
+                <div class="node-name">NVIDIA Inference</div>
+                <div class="node-desc">NVIDIA GPU inference</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="financial-data">
+              <div class="node-icon integration">FD</div>
+              <div class="node-info">
+                <div class="node-name">Financial Data</div>
+                <div class="node-desc">Stock & market data</div>
+              </div>
+            </div>
+            <div class="component-item" draggable="true" data-type="webhook">
+              <div class="node-icon integration">WH</div>
+              <div class="node-info">
+                <div class="node-name">Webhook</div>
+                <div class="node-desc">Send webhook requests</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="workflow-canvas-container" id="canvasContainer">
+      <div class="canvas-bg"></div>
+      <div class="workflow-canvas" id="workflowCanvas">
+        <svg class="canvas-svg" id="canvasSvg"></svg>
+        <div class="canvas-nodes" id="canvasNodes"></div>
+      </div>
+      <div class="canvas-empty-state" id="emptyState">
+        <div class="empty-icon">&#9881;</div>
+        <h3>Build Your Workflow</h3>
+        <p>Drag components from the sidebar to get started</p>
+      </div>
+      <div class="canvas-controls">
+        <button id="btnZoomIn" title="Zoom in">+</button>
+        <button id="btnZoomOut" title="Zoom out">&minus;</button>
+        <button id="btnFitView" title="Fit to view">&#8644;</button>
+      </div>
+    </div>
+
+    <!-- Right Panel: Run Outcome -->
+    <div class="workflow-right-panel" id="rightPanel">
+      <div class="right-panel-header">
+        <h3>Run Flow Outcome</h3>
+        <button class="close-panel" id="btnClosePanel">&times;</button>
+      </div>
+      <div class="right-panel-content" id="runOutcomeContent">
+        <div style="text-align:center; color:#52525b; padding:40px 0; font-size:13px;">
+          Run the workflow to see results here.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag Preview -->
+  <div class="drag-preview" id="dragPreview"></div>
+
+  <script src="workflow-editor.js"></script>
+</body>
+</html>
