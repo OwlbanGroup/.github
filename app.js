@@ -362,6 +362,302 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     }
 });
 
+// ==================== PLAID ASSETS ENDPOINTS ====================
+
+// Create Asset Report
+app.post('/api/financial/assets/create', authenticateToken, async (req, res) => {
+    try {
+        const { accessTokens, daysRequested = 60, options = {} } = req.body;
+
+        if (!accessTokens || !Array.isArray(accessTokens) || accessTokens.length === 0) {
+            return res.status(400).json({ error: 'At least one access token is required' });
+        }
+
+        const result = await financialManager.plaid.createAssetReport(accessTokens, daysRequested, options);
+
+        res.json({
+            assetReportToken: result.asset_report_token,
+            assetReportId: result.asset_report_id,
+            requestId: result.request_id,
+            message: 'Asset Report creation initiated. You will receive a webhook notification when ready.'
+        });
+    } catch (error) {
+        logError(error, req, 'Create Asset Report endpoint');
+        res.status(500).json({
+            error: 'Failed to create asset report',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Get Asset Report (JSON)
+app.get('/api/financial/assets/report/:assetReportToken', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken } = req.params;
+        const { include_insights = false, fast_report = false } = req.query;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        const options = {
+            include_insights: include_insights === 'true' || include_insights === true,
+            fast_report: fast_report === 'true' || fast_report === true
+        };
+
+        const result = await financialManager.plaid.getAssetReport(assetReportToken, options);
+
+        res.json({
+            report: result.report,
+            warnings: result.warnings || [],
+            requestId: result.request_id
+        });
+    } catch (error) {
+        logError(error, req, 'Get Asset Report endpoint');
+
+        if (error.code === 'PRODUCT_NOT_READY') {
+            return res.status(202).json({
+                message: error.message,
+                retryable: true,
+                code: 'PRODUCT_NOT_READY'
+            });
+        }
+
+        res.status(500).json({
+            error: 'Failed to get asset report',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Get Asset Report PDF
+app.get('/api/financial/assets/report/:assetReportToken/pdf', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken } = req.params;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        const pdfBuffer = await financialManager.plaid.getAssetReportPdf(assetReportToken);
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="asset-report-${assetReportToken.substring(0, 8)}.pdf"`);
+        res.send(pdfBuffer);
+    } catch (error) {
+        logError(error, req, 'Get Asset Report PDF endpoint');
+        res.status(500).json({
+            error: 'Failed to get asset report PDF',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Refresh Asset Report
+app.post('/api/financial/assets/refresh', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, daysRequested = null, options = {} } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        const result = await financialManager.plaid.refreshAssetReport(assetReportToken, daysRequested, options);
+
+        res.json({
+            assetReportToken: result.asset_report_token,
+            assetReportId: result.asset_report_id,
+            requestId: result.request_id,
+            message: 'Asset Report refresh initiated. You will receive a webhook notification when ready.'
+        });
+    } catch (error) {
+        logError(error, req, 'Refresh Asset Report endpoint');
+        res.status(500).json({
+            error: 'Failed to refresh asset report',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Create Audit Copy
+app.post('/api/financial/assets/audit-copy', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, auditorId } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        if (!auditorId) {
+            return res.status(400).json({ error: 'Auditor ID is required' });
+        }
+
+        const result = await financialManager.plaid.createAssetReportAuditCopy(assetReportToken, auditorId);
+
+        res.json({
+            auditCopyToken: result.audit_copy_token,
+            requestId: result.request_id,
+            message: 'Audit copy created successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Create Audit Copy endpoint');
+        res.status(500).json({
+            error: 'Failed to create audit copy',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Remove Asset Report
+app.delete('/api/financial/assets/report/:assetReportToken', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken } = req.params;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        const result = await financialManager.plaid.removeAssetReport(assetReportToken);
+
+        res.json({
+            removed: result.removed,
+            requestId: result.request_id,
+            message: 'Asset Report removed successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Remove Asset Report endpoint');
+        res.status(500).json({
+            error: 'Failed to remove asset report',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Remove Audit Copy
+app.delete('/api/financial/assets/audit-copy/:auditCopyToken', authenticateToken, async (req, res) => {
+    try {
+        const { auditCopyToken } = req.params;
+
+        if (!auditCopyToken) {
+            return res.status(400).json({ error: 'Audit copy token is required' });
+        }
+
+        const result = await financialManager.plaid.removeAssetReportAuditCopy(auditCopyToken);
+
+        res.json({
+            removed: result.removed,
+            requestId: result.request_id,
+            message: 'Audit copy removed successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Remove Audit Copy endpoint');
+        res.status(500).json({
+            error: 'Failed to remove audit copy',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Filter Asset Report
+app.post('/api/financial/assets/filter', authenticateToken, async (req, res) => {
+    try {
+        const { assetReportToken, accountIdsToExclude } = req.body;
+
+        if (!assetReportToken) {
+            return res.status(400).json({ error: 'Asset report token is required' });
+        }
+
+        if (!accountIdsToExclude || !Array.isArray(accountIdsToExclude) || accountIdsToExclude.length === 0) {
+            return res.status(400).json({ error: 'At least one account ID to exclude is required' });
+        }
+
+        const result = await financialManager.plaid.filterAssetReport(assetReportToken, accountIdsToExclude);
+
+        res.json({
+            assetReportToken: result.asset_report_token,
+            assetReportId: result.asset_report_id,
+            requestId: result.request_id,
+            message: 'Asset Report filtered successfully'
+        });
+    } catch (error) {
+        logError(error, req, 'Filter Asset Report endpoint');
+        res.status(500).json({
+            error: 'Failed to filter asset report',
+            details: error.message,
+            plaidErrorCode: error.plaidErrorCode,
+            plaidErrorType: error.plaidErrorType
+        });
+    }
+});
+
+// Plaid Webhook Handler for Assets
+app.post('/api/webhooks/plaid', express.json(), async (req, res) => {
+    try {
+        const { webhook_type, webhook_code, asset_report_id, asset_report_token, error } = req.body;
+
+        logInfo(`Plaid Webhook received: ${webhook_type} - ${webhook_code}`);
+
+        // Handle Assets webhooks
+        if (webhook_type === 'ASSETS') {
+            switch (webhook_code) {
+                case 'PRODUCT_READY':
+                    logInfo(`Asset Report ready: ${asset_report_id}`);
+                    // In production, you would:
+                    // 1. Store the asset_report_token in your database
+                    // 2. Notify the user (e.g., via WebSocket, email, push notification)
+                    // 3. Potentially auto-fetch and cache the report
+
+                    // Emit WebSocket event if client is connected
+                    if (io) {
+                        io.emit('asset-report-ready', {
+                            assetReportId: asset_report_id,
+                            assetReportToken: asset_report_token,
+                            timestamp: new Date()
+                        });
+                    }
+                    break;
+
+                case 'ERROR':
+                    logError(new Error(`Asset Report error: ${error.error_code} - ${error.error_message}`), req, 'Plaid Asset Webhook');
+
+                    // Notify user of error
+                    if (io) {
+                        io.emit('asset-report-error', {
+                            assetReportId: asset_report_id,
+                            errorCode: error.error_code,
+                            errorMessage: error.error_message,
+                            timestamp: new Date()
+                        });
+                    }
+                    break;
+
+                default:
+                    logInfo(`Unhandled Assets webhook code: ${webhook_code}`);
+            }
+        }
+
+        // Acknowledge receipt of webhook
+        res.json({ received: true });
+    } catch (error) {
+        logError(error, req, 'Plaid Webhook Handler');
+        res.status(500).json({ error: 'Webhook processing failed' });
+    }
+});
+
 // Endpoint for operations chart data (using real financial data)
 app.get('/api/operations', authenticateToken, async (req, res) => {
     try {
