@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products - Dashboard</title>
+    <link rel="stylesheet" href="plaid-search.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <button class="back-button" id="backButton">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                        <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <h2 class="sidebar-title">Settings</h2>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <div class="nav-item">
+                        <span class="nav-icon">🏢</span>
+                        <span>Company Settings</span>
+                    </div>
+                    <div class="nav-item">
+                        <span class="nav-icon">✓</span>
+                        <span>Compliance Center</span>
+                    </div>
+                    <div class="nav-item">
+                        <span class="nav-icon">🔐</span>
+                        <span>US OAuth Institutions</span>
+                    </div>
+                </div>
+
+                <div class="nav-section">
+                    <div class="nav-section-title">Team Settings</div>
+                    <div class="nav-item">
+                        <span class="nav-icon">👥</span>
+                        <span>Members</span>
+                    </div>
+                    <div class="nav-item">
+                        <span class="nav-icon">💬</span>
+                        <span>Communications</span>
+                    </div>
+                    <div class="nav-item">
+                        <span class="nav-icon">🔑</span>
+                        <span>SSO</span>
+                    </div>
+                    <div class="nav-item">
+                        <span class="nav-icon">📋</span>
+                        <span>Audit Logs</span>
+                    </div>
+                </div>
+
+                <div class="nav-section">
+                    <div class="nav-section-title">Platform Settings</div>
+                    <div class="nav-item">
+                        <span class="nav-icon">🔄</span>
+                        <span>Link Migrations</span>
+                    </div>
+                </div>
+            </nav>
+
+            <div class="user-menu">
+                <div class="user-avatar">SB</div>
+                <div class="user-info">
+                    <div class="user-name">Sean Broome</div>
+                    <div class="user-menu-items">
+                        <div class="menu-item">Personal</div>
+                        <div class="menu-item">Profile</div>
+                        <div class="menu-item">Security</div>
+                        <div class="menu-item">Teams</div>
+                        <div class="menu-item">Logout</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="content-header">
+                <h1>Products</h1>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="search-container">
+                <div class="search-bar">
+                    <svg class="search-icon" width="20" height="20" viewBox="0 0 20 20" fill="none">
+                        <path d="M17.5 17.5L13.875 13.875M15.8333 9.16667C15.8333 12.8486 12.8486 15.8333 9.16667 15.8333C5.48477 15.8333 2.5 12.8486 2.5 9.16667C2.5 5.48477 5.48477 2.5 9.16667 2.5C12.8486 2.5 15.8333 5.48477 15.8333 9.16667Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <input type="text" id="searchInput" placeholder="Search all products" />
+                </div>
+                <div class="filter-buttons">
+                    <button class="filter-btn active" data-filter="all">All products</button>
+                    <button class="refresh-btn">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                            <path d="M13.65 2.35C12.2 0.9 10.21 0 8 0C3.58 0 0.01 3.58 0.01 8C0.01 12.42 3.58 16 8 16C11.73 16 14.84 13.45 15.73 10H13.65C12.83 12.33 10.61 14 8 14C4.69 14 2 11.31 2 8C2 4.69 4.69 2 8 2C9.66 2 11.14 2.69 12.22 3.78L9 7H16V0L13.65 2.35Z" fill="currentColor"/>
+                        </svg>
+                        refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Notice Banner -->
+            <div class="notice-banner">
+                <svg class="notice-icon" width="20" height="20" viewBox="0 0 20 20" fill="none">
+                    <path d="M10 0C4.48 0 0 4.48 0 10C0 15.52 4.48 20 10 20C15.52 20 20 15.52 20 10C20 4.48 15.52 0 10 0ZM10 15C9.45 15 9 14.55 9 14C9 13.45 9.45 13 10 13C10.55 13 11 13.45 11 14C11 14.55 10.55 15 10 15ZM11 11H9V5H11V11Z" fill="currentColor"/>
+                </svg>
+                Production request under review. You can request more products once you're enabled for Production.
+            </div>
+
+            <!-- Products Grid -->
+            <div class="products-grid" id="productsGrid">
+                <!-- Products will be dynamically inserted here -->
+            </div>
+        </main>
+    </div>
+
+    <script src="plaid-search.js"></script>
+</body>
+</html>
