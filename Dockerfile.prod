@@ -9,7 +9,7 @@ WORKDIR /app
 
 # Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nextjs -u 1001
+    adduser -S nodejs -u 1001
 
 # Dependencies stage
 FROM base AS deps
@@ -18,26 +18,37 @@ RUN npm ci --only=production && npm cache clean --force
 
 # Production stage
 FROM base AS production
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PORT=3000 \
+    LOG_LEVEL=info
 
 # Copy dependencies from deps stage
-COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
 
 # Copy application code
-COPY --chown=nextjs:nodejs . .
+COPY --chown=nodejs:nodejs . .
 
 # Create logs directory with proper permissions
-RUN mkdir -p logs && chown -R nextjs:nodejs logs
+RUN mkdir -p logs && chown -R nodejs:nodejs logs
+
+# Remove development files
+RUN rm -rf \
+    tests \
+    *.test.js \
+    .git \
+    .github \
+    README.md \
+    *.md
 
 # Switch to non-root user
-USER nextjs
+USER nodejs
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD node healthcheck.js || exit 1
 
 # Expose port
 EXPOSE 3000
 
-# Use dumb-init to handle signals properly
-CMD ["dumb-init", "node", "app.js"]
+# Use dumb-init to handle signals properly and npm script for production
+CMD ["dumb-init", "npm", "run", "prod"]

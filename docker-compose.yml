@@ -2,34 +2,77 @@ version: '3.8'
 
 services:
   dashboard:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+      target: production
+    container_name: dashboard-app
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
+      - PORT=3000
       - MONGODB_URI=mongodb://mongodb:27017/dashboard
-      - REDIS_URL=redis://redis:6379
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - LOG_LEVEL=info
+      - CORS_ORIGIN=http://localhost:3000
     depends_on:
-      - mongodb
-      - redis
-    volumes:
-      - .:/app
-      - /app/node_modules
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
 
   mongodb:
     image: mongo:6.0
+    container_name: dashboard-mongodb
     ports:
       - "27017:27017"
+    environment:
+      - MONGO_INITDB_DATABASE=dashboard
     volumes:
       - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    restart: unless-stopped
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
+    container_name: dashboard-redis
     ports:
       - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  app-network:
+    driver: bridge
 
 volumes:
   mongodb_data:
+  mongodb_config:
   redis_data:

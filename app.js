@@ -10,6 +10,8 @@ const { Server } = require('socket.io');
 const http = require('http');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const cors = require('cors');
+const compression = require('compression');
 const { createClient } = require('redis');
 const { PredictionServiceClient } = require('@google-cloud/aiplatform');
 // Removed AzureOpenAI import, using OpenAI with Azure config
@@ -17,6 +19,9 @@ const AWS = require('aws-sdk');
 const promClient = require('prom-client');
 const Docker = require('dockerode');
 const { FinancialDataManager } = require('./financial-services');
+const productionConfig = require('./config/production');
+const SecurityMiddleware = require('./middleware/security');
+const MetricsMiddleware = require('./middleware/metrics');
 const {
   validateApiVersion,
   ensureCompatibility,
@@ -74,9 +79,34 @@ const nvidiaCloud = {
   orgId: process.env.NVIDIA_ORG_ID
 };
 
+// Validate configuration on startup
+try {
+  productionConfig.validate();
+  console.log('✅ Configuration validated successfully');
+} catch (error) {
+  console.error('❌ Configuration validation failed:', error.message);
+  process.exit(1);
+}
+
+const config = productionConfig.getConfig();
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+
+// Initialize middleware instances
+const securityMiddleware = new SecurityMiddleware({
+  enableHelmet: true,
+  enableHpp: true,
+  enableXssProtection: true
+});
+
+const metricsMiddleware = new MetricsMiddleware({
+  enabled: config.metrics.enabled,
+  metricsPath: config.metrics.path,
+  collectDefaultMetrics: config.metrics.collectDefaultMetrics,
+  timeout: config.metrics.timeout
+});
 
 // MongoDB connection
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/dashboard', {
@@ -108,16 +138,26 @@ function findAvailablePort(startPort) {
 
 const port = process.env.PORT || 3000;
 
-// Middleware
-app.use(express.json());
-app.use(helmet()); // Security headers
+// Core Middleware - Order is critical!
+// 1. CORS - must be before other middleware
+app.use(cors(config.cors));
 
-// Rate limiting
-const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100 // limit each IP to 100 requests per windowMs
-});
-app.use(limiter);
+// 2. Compression - should be early in the chain
+app.use(compression(config.compression));
+
+// 3. Security middleware
+securityMiddleware.applyAll(app);
+
+// 4. Body parsers
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// 5. Metrics collection
+metricsMiddleware.applyAll(app);
+
+// 6. Rate limiting
+const limiter = rateLimit(config.rateLimit);
+app.use('/api', limiter);
 
 // API Versioning Middleware - only apply to API routes
 app.use('/api', validateApiVersion);
@@ -839,25 +879,7 @@ app.get('/api/nvidia/org', authenticateToken, async (req, res) => {
     }
 });
 
-// Prometheus metrics
-const register = new promClient.Registry();
-promClient.collectDefaultMetrics({ register });
-const httpRequestDuration = new promClient.Histogram({
-    name: 'http_request_duration_seconds',
-    help: 'Duration of HTTP requests in seconds',
-    labelNames: ['method', 'route', 'status_code'],
-    buckets: [0.1, 0.5, 1, 2, 5]
-});
-register.registerMetric(httpRequestDuration);
-
-// Metrics endpoint
-app.get('/metrics', (req, res) => {
-    res.set('Content-Type', register.contentType);
-    register.metrics().then(metrics => res.end(metrics)).catch(error => {
-        logError(error, req, 'Metrics endpoint');
-        res.status(500).json({ error: 'Failed to retrieve metrics' });
-    });
-});
+// Legacy Prometheus metrics endpoint removed - using MetricsMiddleware instead
 
 // Docker integration
 const docker = new Docker();
@@ -1170,18 +1192,60 @@ async function getMarketNews(categories) {
 
 
 
-// Apply error handling middleware (must be last)
+// 404 handler for undefined routes - must be before error handler
+app.use(notFoundHandler);
+
+// Error handling middleware (must be last)
 app.use(errorHandler);
 
-// 404 handler for undefined routes
-app.use('*', (req, res) => {
-    res.status(404).json({
-        error: 'Route not found',
-        path: req.originalUrl,
-        method: req.method,
-        timestamp: new Date().toISOString()
-    });
-});
+// Graceful shutdown handler
+let isShuttingDown = false;
+
+async function gracefulShutdown(signal) {
+    if (isShuttingDown) {
+        console.log('Shutdown already in progress...');
+        return;
+    }
+
+    isShuttingDown = true;
+    console.log(`\n${signal} received, starting graceful shutdown...`);
+
+    const shutdownTimeout = setTimeout(() => {
+        console.error('Shutdown timeout exceeded, forcing exit');
+        process.exit(1);
+    }, config.shutdown.timeout);
+
+    try {
+        // Stop accepting new connections
+        console.log('Closing HTTP server...');
+        await new Promise((resolve, reject) => {
+            server.close((err) => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
+
+        // Close WebSocket connections
+        console.log('Closing WebSocket connections...');
+        io.close();
+
+        // Close database connections
+        console.log('Closing database connections...');
+        await mongoose.connection.close();
+
+        // Close Redis connection
+        console.log('Closing Redis connection...');
+        await redisClient.quit();
+
+        clearTimeout(shutdownTimeout);
+        console.log('✅ Graceful shutdown completed');
+        process.exit(0);
+    } catch (error) {
+        console.error('❌ Error during shutdown:', error);
+        clearTimeout(shutdownTimeout);
+        process.exit(1);
+    }
+}
 
 // Start server
 async function startServer() {
@@ -1194,28 +1258,31 @@ async function startServer() {
 
         server.listen(finalPort, () => {
             console.log(`✅ AI Dashboard Server running at http://localhost:${finalPort}`);
-            console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
+            console.log(`📊 Environment: ${config.nodeEnv}`);
+            console.log(`🔒 Security: CORS, Helmet, HPP, Input Sanitization`);
+            console.log(`📊 Compression: Enabled (level ${config.compression.level})`);
             console.log(`🔗 WebSocket server enabled for real-time features`);
             console.log(`📈 Financial data integration active`);
             console.log(`🤖 AI services: OpenAI, Hugging Face, Google Cloud, Azure, AWS, NVIDIA`);
-            console.log(`📊 Metrics available at http://localhost:${finalPort}/metrics`);
+            console.log(`📊 Metrics available at http://localhost:${finalPort}${config.metrics.path}`);
+            console.log(`💚 Health check at http://localhost:${finalPort}${config.healthCheck.path}`);
         });
 
-        // Handle server shutdown gracefully
-        process.on('SIGTERM', () => {
-            console.log('SIGTERM received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
-                process.exit(0);
-            });
+        // Register shutdown handlers
+        config.shutdown.signals.forEach(signal => {
+            process.on(signal, () => gracefulShutdown(signal));
         });
 
-        process.on('SIGINT', () => {
-            console.log('SIGINT received, shutting down gracefully');
-            server.close(() => {
-                console.log('Server closed');
-                process.exit(0);
-            });
+        // Handle uncaught exceptions
+        process.on('uncaughtException', (error) => {
+            console.error('❌ Uncaught Exception:', error);
+            gracefulShutdown('uncaughtException');
+        });
+
+        // Handle unhandled rejections
+        process.on('unhandledRejection', (reason, promise) => {
+            console.error('❌ Unhandled Rejection at:', promise, 'reason:', reason);
+            gracefulShutdown('unhandledRejection');
         });
 
     } catch (error) {
