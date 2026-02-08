@@ -399,6 +399,139 @@ Authorization: Bearer <token>
 }
 ```
 
+### Investment Holdings
+```http
+GET /api/financial/investments/holdings?accessToken=plaid_access_token
+Authorization: Bearer <token>
+```
+
+**Description:** Returns holdings and securities data for investment-type accounts via Plaid Investments. Each holding includes a cross-referenced `security` object with detailed security information (name, ticker, CUSIP, ISIN, price, type).
+
+**Query Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `accessToken` | string | Yes | Plaid access token obtained via token exchange |
+
+**Response:**
+```json
+{
+  "accounts": [
+    {
+      "account_id": "k67E4xKvMlhmleEa4pg9hlwGGNnnEeixPolGm",
+      "name": "Brokerage Account",
+      "type": "investment",
+      "subtype": "brokerage"
+    }
+  ],
+  "holdings": [
+    {
+      "account_id": "k67E4xKvMlhmleEa4pg9hlwGGNnnEeixPolGm",
+      "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+      "cost_basis": 10,
+      "institution_price": 10.42,
+      "institution_value": 20.84,
+      "iso_currency_code": "USD",
+      "quantity": 2,
+      "security": {
+        "security_id": "NDVQrXQoqzt5v3bAe8qRt4A7mK7wvZCLEBBJk",
+        "name": "DoubleLine Total Return Bond Fund",
+        "ticker_symbol": "DBLTX",
+        "type": "mutual fund",
+        "close_price": 10.42,
+        "cusip": "258620103",
+        "isin": "US2586201038",
+        "is_cash_equivalent": false,
+        "market_identifier_code": "XNAS"
+      }
+    }
+  ],
+  "securities": [ ... ],
+  "summary": {
+    "totalHoldings": 5,
+    "totalSecurities": 5,
+    "totalAccounts": 1,
+    "totalValue": 125000.50
+  }
+}
+```
+
+### Investment Transactions
+```http
+GET /api/financial/investments/transactions?accessToken=plaid_access_token&startDate=2024-01-01&endDate=2024-06-30
+Authorization: Bearer <token>
+```
+
+**Description:** Returns up to 24 months of investment transaction data via Plaid Investments. Transactions include buys, sells, dividends, fees, and transfers. Inflow (e.g., stock sales) is shown as a negative amount; outflow (e.g., stock purchases) is positive. Each transaction includes a cross-referenced `security` object.
+
+**Query Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `accessToken` | string | Yes | Plaid access token obtained via token exchange |
+| `startDate` | string | No | Start date (YYYY-MM-DD). Defaults to 1 month ago |
+| `endDate` | string | No | End date (YYYY-MM-DD). Defaults to today |
+| `accountIds` | string | No | Comma-separated account IDs to filter |
+| `count` | number | No | Number of transactions to return |
+| `offset` | number | No | Offset for pagination |
+
+**Response:**
+```json
+{
+  "accounts": [ ... ],
+  "investmentTransactions": [
+    {
+      "account_id": "rz99ex9ZQotvnjXdgQLEsR81e3ArPgulVWjGj",
+      "investment_transaction_id": "oq99Pz97joHQem4BNjXECev1E4B6L6sRzwANW",
+      "security_id": "eW4jmnjd6AtjxXVrjmj6SX1dNEdZp3Cy8RnRQ",
+      "amount": -8.72,
+      "date": "2020-05-29",
+      "fees": 0,
+      "name": "INCOME DIV DIVIDEND RECEIVED",
+      "price": 0,
+      "quantity": 0,
+      "type": "cash",
+      "subtype": "dividend",
+      "iso_currency_code": "USD",
+      "security": {
+        "security_id": "eW4jmnjd6AtjxXVrjmj6SX1dNEdZp3Cy8RnRQ",
+        "name": "Some Security",
+        "ticker_symbol": "XYZ",
+        "type": "equity"
+      }
+    }
+  ],
+  "securities": [ ... ],
+  "totalInvestmentTransactions": 150,
+  "summary": {
+    "totalTransactions": 25,
+    "totalSecurities": 10,
+    "totalAccounts": 1,
+    "totalInflow": 1500.00,
+    "totalOutflow": 3200.00
+  }
+}
+```
+
+### Create Plaid Link Token
+```http
+POST /api/financial/banking/link-token
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "userId": "user123",
+  "products": ["transactions", "investments"]
+}
+```
+
+**Description:** Creates a Plaid Link token for initializing the Plaid Link flow. To access investment data, include `"investments"` in the `products` array. If `products` is omitted, defaults to `["transactions", "accounts"]`.
+
+**Response:**
+```json
+{
+  "linkToken": "link-sandbox-xxxxxxxx"
+}
+```
+
 ### Portfolio
 ```http
 GET /api/financial/portfolio?user_id=user123

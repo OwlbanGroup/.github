@@ -62,7 +62,8 @@ const financialConfig = {
       stockQuotes: 300, // 5 minutes
       companyData: 3600, // 1 hour
       historicalData: 1800, // 30 minutes
-      bankingData: 900 // 15 minutes
+      bankingData: 900, // 15 minutes
+      investmentData: 900 // 15 minutes
     },
     maxSize: 1000 // Maximum cache entries
   },

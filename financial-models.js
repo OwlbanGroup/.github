@@ -365,6 +365,168 @@ marketNewsSchema.index({ publishedAt: -1 });
 marketNewsSchema.index({ symbols: 1 });
 marketNewsSchema.index({ 'sentiment.score': -1 });
 
+// Security Schema (Plaid Investments - security data)
+const securitySchema = new mongoose.Schema({
+  securityId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  name: String,
+  tickerSymbol: String,
+  type: {
+    type: String,
+    enum: [
+      'cash', 'cryptocurrency', 'derivative', 'equity', 'etf',
+      'fixed income', 'loan', 'mutual fund', 'other'
+    ]
+  },
+  closePrice: Number,
+  closePriceAsOf: Date,
+  cusip: String,
+  isin: String,
+  sedol: String,
+  institutionId: String,
+  institutionSecurityId: String,
+  proxySecurityId: String,
+  marketIdentifierCode: String,
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  unofficialCurrencyCode: String,
+  isCashEquivalent: {
+    type: Boolean,
+    default: false
+  },
+  optionContract: {
+    contractType: String,
+    expirationDate: Date,
+    strikePrice: Number,
+    underlyingSecurityId: String,
+    underlyingSecurityTicker: String
+  },
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Investment Holding Schema (Plaid Investments - holding data)
+const investmentHoldingSchema = new mongoose.Schema({
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  securityId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  costBasis: Number,
+  quantity: {
+    type: Number,
+    required: true
+  },
+  institutionPrice: Number,
+  institutionPriceAsOf: Date,
+  institutionPriceDatetime: Date,
+  institutionValue: Number,
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  unofficialCurrencyCode: String,
+  vestedQuantity: Number,
+  vestedValue: Number,
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Investment Transaction Schema (Plaid Investments - transaction data)
+const investmentTransactionSchema = new mongoose.Schema({
+  investmentTransactionId: {
+    type: String,
+    required: true,
+    unique: true,
+    index: true
+  },
+  accountId: {
+    type: String,
+    required: true,
+    index: true
+  },
+  securityId: String,
+  cancelTransactionId: String,
+  date: {
+    type: Date,
+    required: true
+  },
+  name: {
+    type: String,
+    required: true
+  },
+  amount: {
+    type: Number,
+    required: true
+  },
+  price: Number,
+  quantity: Number,
+  fees: {
+    type: Number,
+    default: 0
+  },
+  type: {
+    type: String,
+    enum: ['buy', 'sell', 'cancel', 'cash', 'fee', 'transfer'],
+    required: true
+  },
+  subtype: {
+    type: String,
+    enum: [
+      'account fee', 'adjustment', 'assignment', 'buy', 'buy to cover',
+      'contribution', 'deposit', 'distribution', 'dividend',
+      'dividend reinvestment', 'exercise', 'expire', 'fund fee',
+      'interest', 'interest receivable', 'interest reinvestment',
+      'legal fee', 'loan payment', 'long-term capital gain',
+      'long-term capital gain reinvestment', 'management fee',
+      'margin expense', 'merger', 'miscellaneous fee', 'non-qualified dividend',
+      'non-resident tax', 'pending credit', 'pending debit', 'qualified dividend',
+      'rebalance', 'return of principal', 'request', 'sell', 'sell short',
+      'send', 'short-term capital gain', 'short-term capital gain reinvestment',
+      'spin off', 'split', 'stock distribution', 'tax', 'tax withheld',
+      'trade', 'transfer', 'transfer fee', 'trust fee', 'unqualified gain',
+      'withdrawal', null
+    ]
+  },
+  isoCurrencyCode: {
+    type: String,
+    default: 'USD'
+  },
+  unofficialCurrencyCode: String,
+  lastUpdated: {
+    type: Date,
+    default: Date.now
+  }
+});
+
+// Indexes for investment schemas
+securitySchema.index({ tickerSymbol: 1 });
+securitySchema.index({ type: 1 });
+securitySchema.index({ cusip: 1 });
+securitySchema.index({ isin: 1 });
+
+investmentHoldingSchema.index({ accountId: 1, securityId: 1 });
+investmentHoldingSchema.index({ lastUpdated: -1 });
+
+investmentTransactionSchema.index({ accountId: 1, date: -1 });
+investmentTransactionSchema.index({ securityId: 1, date: -1 });
+investmentTransactionSchema.index({ type: 1 });
+
 // Create models
 const StockQuote = mongoose.model('StockQuote', stockQuoteSchema);
 const FinancialMetrics = mongoose.model('FinancialMetrics', financialMetricsSchema);
@@ -373,6 +535,9 @@ const Portfolio = mongoose.model('Portfolio', portfolioSchema);
 const FinancialGoal = mongoose.model('FinancialGoal', financialGoalSchema);
 const FinancialAlert = mongoose.model('FinancialAlert', financialAlertSchema);
 const MarketNews = mongoose.model('MarketNews', marketNewsSchema);
+const Security = mongoose.model('Security', securitySchema);
+const InvestmentHolding = mongoose.model('InvestmentHolding', investmentHoldingSchema);
+const InvestmentTransaction = mongoose.model('InvestmentTransaction', investmentTransactionSchema);
 
 module.exports = {
   StockQuote,
@@ -381,5 +546,8 @@ module.exports = {
   Portfolio,
   FinancialGoal,
   FinancialAlert,
-  MarketNews
+  MarketNews,
+  Security,
+  InvestmentHolding,
+  InvestmentTransaction
 };

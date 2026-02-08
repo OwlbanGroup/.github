@@ -334,7 +334,8 @@ app.post('/api/financial/banking/link-token', authenticateToken, async (req, res
             return res.status(400).json({ error: 'User ID required' });
         }
 
-        const linkToken = await financialManager.plaid.createLinkToken(userId);
+        const { products } = req.body;
+        const linkToken = await financialManager.plaid.createLinkToken(userId, products);
         res.json({ linkToken: linkToken.link_token });
     } catch (error) {
         console.error('Error creating link token:', error.message);
@@ -359,6 +360,112 @@ app.post('/api/financial/banking/exchange-token', authenticateToken, async (req,
     } catch (error) {
         console.error('Error exchanging public token:', error.message);
         res.status(500).json({ error: 'Failed to exchange public token', details: error.message });
+    }
+});
+
+// Endpoint for investment holdings (Plaid Investments)
+app.get('/api/financial/investments/holdings', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const holdingsData = await financialManager.getInvestmentHoldings(accessToken);
+
+        // Cross-reference holdings with securities for enriched response
+        const enrichedHoldings = holdingsData.holdings.map(holding => {
+            const security = holdingsData.securities.find(
+                s => s.security_id === holding.security_id
+            );
+            return {
+                ...holding,
+                security: security || null
+            };
+        });
+
+        res.json({
+            accounts: holdingsData.accounts,
+            holdings: enrichedHoldings,
+            securities: holdingsData.securities,
+            summary: {
+                totalHoldings: holdingsData.holdings.length,
+                totalSecurities: holdingsData.securities.length,
+                totalAccounts: holdingsData.accounts.length,
+                totalValue: holdingsData.holdings.reduce(
+                    (sum, h) => sum + (h.institution_value || 0), 0
+                )
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching investment holdings:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment holdings', details: error.message });
+    }
+});
+
+// Endpoint for investment transactions (Plaid Investments)
+app.get('/api/financial/investments/transactions', authenticateToken, async (req, res) => {
+    try {
+        const { accessToken, startDate, endDate, accountIds, count, offset } = req.query;
+
+        if (!accessToken) {
+            return res.status(400).json({ error: 'Access token required' });
+        }
+
+        const now = new Date();
+        const defaultStartDate = new Date(now);
+        defaultStartDate.setMonth(defaultStartDate.getMonth() - 1);
+
+        const options = {};
+        if (accountIds) {
+            options.accountIds = accountIds.split(',');
+        }
+        if (count) {
+            options.count = parseInt(count, 10);
+        }
+        if (offset) {
+            options.offset = parseInt(offset, 10);
+        }
+
+        const transactionsData = await financialManager.getInvestmentTransactions(
+            accessToken,
+            startDate || defaultStartDate.toISOString().split('T')[0],
+            endDate || now.toISOString().split('T')[0],
+            options
+        );
+
+        // Cross-reference transactions with securities for enriched response
+        const enrichedTransactions = transactionsData.investmentTransactions.map(txn => {
+            const security = transactionsData.securities.find(
+                s => s.security_id === txn.security_id
+            );
+            return {
+                ...txn,
+                security: security || null
+            };
+        });
+
+        res.json({
+            accounts: transactionsData.accounts,
+            investmentTransactions: enrichedTransactions,
+            securities: transactionsData.securities,
+            totalInvestmentTransactions: transactionsData.totalInvestmentTransactions,
+            summary: {
+                totalTransactions: transactionsData.investmentTransactions.length,
+                totalSecurities: transactionsData.securities.length,
+                totalAccounts: transactionsData.accounts.length,
+                totalInflow: transactionsData.investmentTransactions
+                    .filter(t => t.amount < 0)
+                    .reduce((sum, t) => sum + Math.abs(t.amount), 0),
+                totalOutflow: transactionsData.investmentTransactions
+                    .filter(t => t.amount > 0)
+                    .reduce((sum, t) => sum + t.amount, 0)
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching investment transactions:', error.message);
+        res.status(500).json({ error: 'Failed to fetch investment transactions', details: error.message });
     }
 });
 
