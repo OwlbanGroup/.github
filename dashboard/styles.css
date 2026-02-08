@@ -746,3 +746,226 @@ canvas {
         gap: 0.25rem;
     }
 }
+
+/* ─── Version Badge ──────────────────────────────────────────────── */
+
+.version-badge {
+    background: rgba(255, 255, 255, 0.2);
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    margin-left: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}
+
+/* ─── Portfolio Management Section ───────────────────────────────── */
+
+#portfolio {
+    background: white;
+    margin: 1rem;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+#portfolio h2 {
+    color: #005eb8;
+    margin-bottom: 1rem;
+    border-bottom: 2px solid #005eb8;
+    padding-bottom: 0.5rem;
+}
+
+.portfolio-overview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.portfolio-create,
+.portfolio-list,
+.portfolio-alerts {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #eee;
+}
+
+.portfolio-create h3,
+.portfolio-list h3,
+.portfolio-alerts h3 {
+    color: #333;
+    margin-bottom: 0.75rem;
+}
+
+.portfolio-create form,
+.portfolio-alerts form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.portfolio-create input,
+.portfolio-alerts input,
+.portfolio-alerts select {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    flex: 1;
+    min-width: 150px;
+}
+
+.portfolio-create button,
+.portfolio-alerts button,
+.portfolio-list button {
+    padding: 0.5rem 1rem;
+    background: #005eb8;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: background 0.2s;
+}
+
+.portfolio-create button:hover,
+.portfolio-alerts button:hover,
+.portfolio-list button:hover {
+    background: #003d7a;
+}
+
+.portfolio-item {
+    background: #f8f9fa;
+    padding: 1rem;
+    border-radius: 8px;
+    margin-bottom: 0.75rem;
+    border-left: 4px solid #005eb8;
+}
+
+.portfolio-item h4 {
+    margin: 0 0 0.5rem 0;
+    color: #005eb8;
+}
+
+.portfolio-stats {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin: 0.5rem 0;
+    font-size: 0.9rem;
+}
+
+.portfolio-stats .positive {
+    color: #28a745;
+    font-weight: 600;
+}
+
+.portfolio-stats .negative {
+    color: #dc3545;
+    font-weight: 600;
+}
+
+.portfolio-item button {
+    margin-top: 0.5rem;
+    padding: 0.3rem 0.75rem;
+    background: #dc3545;
+    font-size: 0.8rem;
+}
+
+.portfolio-item button:hover {
+    background: #c82333;
+}
+
+.alert-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem;
+    background: #f8f9fa;
+    border-radius: 6px;
+    margin-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.alert-type {
+    background: #005eb8;
+    color: white;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+.alert-item button {
+    margin-left: auto;
+    padding: 0.25rem 0.5rem;
+    background: #dc3545;
+    font-size: 0.75rem;
+}
+
+/* ─── Dark Mode Portfolio ────────────────────────────────────────── */
+
+.dark-mode #portfolio {
+    background: #1e1e2f;
+    color: #e0e0e0;
+}
+
+.dark-mode #portfolio h2 {
+    color: #7eb8ff;
+    border-bottom-color: #7eb8ff;
+}
+
+.dark-mode .portfolio-item {
+    background: #2a2a3d;
+    border-left-color: #7eb8ff;
+}
+
+.dark-mode .portfolio-item h4 {
+    color: #7eb8ff;
+}
+
+.dark-mode .portfolio-create input,
+.dark-mode .portfolio-alerts input,
+.dark-mode .portfolio-alerts select {
+    background: #2a2a3d;
+    color: #e0e0e0;
+    border-color: #444;
+}
+
+.dark-mode .alert-item {
+    background: #2a2a3d;
+}
+
+/* ─── Responsive Portfolio ───────────────────────────────────────── */
+
+@media (max-width: 768px) {
+    .portfolio-overview {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .portfolio-create form,
+    .portfolio-alerts form {
+        flex-direction: column;
+    }
+
+    .portfolio-create input,
+    .portfolio-alerts input,
+    .portfolio-alerts select {
+        min-width: auto;
+        width: 100%;
+    }
+
+    .portfolio-stats {
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .alert-item {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}

@@ -3,13 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Owlban Group Dashboard - JPMorgan & NVIDIA Control Panel</title>
+    <title>OSCAR-BROOME Revenue Dashboard - Owlban Group</title>
     <link rel="stylesheet" href="styles.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
     <header>
-        <h1>Owlban Group Dashboard - JPMorgan & NVIDIA Control Panel</h1>
+        <h1>OSCAR-BROOME Revenue Dashboard</h1>
+        <span class="version-badge">v2.0.0</span>
     </header>
     <main>
         <section id="operations">
@@ -162,6 +163,67 @@
                 <div id="openaiImageOutput"></div>
             </div>
         </section>
+        <section id="portfolio">
+            <h2>Portfolio Management</h2>
+            <div class="portfolio-overview">
+                <div class="metric-card">
+                    <h3>Total Portfolio Value</h3>
+                    <div id="portfolioValue">$0</div>
+                    <span class="metric-change positive" id="portfolioChange">+0%</span>
+                </div>
+                <div class="metric-card">
+                    <h3>Total Gain/Loss</h3>
+                    <div id="portfolioGainLoss">$0</div>
+                    <span class="metric-change" id="portfolioGainLossPercent">0%</span>
+                </div>
+                <div class="metric-card">
+                    <h3>Active Portfolios</h3>
+                    <div id="activePortfolios">0</div>
+                </div>
+                <div class="metric-card">
+                    <h3>Active Alerts</h3>
+                    <div id="activeAlerts">0</div>
+                </div>
+            </div>
+            <div class="portfolio-create">
+                <h3>Create New Portfolio</h3>
+                <form id="createPortfolioForm">
+                    <input type="text" id="portfolioName" placeholder="Portfolio Name" required>
+                    <input type="text" id="portfolioDescription" placeholder="Description (optional)">
+                    <input type="number" id="portfolioCash" placeholder="Initial Cash Position ($)" step="0.01" value="0">
+                    <button type="submit">Create Portfolio</button>
+                </form>
+                <div id="portfolioCreateOutput"></div>
+            </div>
+            <div class="portfolio-list">
+                <h3>Your Portfolios</h3>
+                <button id="refreshPortfolios">Refresh</button>
+                <div id="portfolioListContainer"></div>
+            </div>
+            <div class="portfolio-alerts">
+                <h3>Financial Alerts</h3>
+                <form id="createAlertForm">
+                    <select id="alertType">
+                        <option value="price">Price Alert</option>
+                        <option value="volume">Volume Alert</option>
+                        <option value="news">News Alert</option>
+                        <option value="earnings">Earnings Alert</option>
+                        <option value="portfolio">Portfolio Alert</option>
+                    </select>
+                    <input type="text" id="alertSymbol" placeholder="Stock Symbol (e.g., AAPL)">
+                    <select id="alertOperator">
+                        <option value="greater_than">Greater Than</option>
+                        <option value="less_than">Less Than</option>
+                        <option value="crosses_above">Crosses Above</option>
+                        <option value="crosses_below">Crosses Below</option>
+                    </select>
+                    <input type="number" id="alertValue" placeholder="Value" step="0.01">
+                    <input type="text" id="alertMessage" placeholder="Alert message (optional)">
+                    <button type="submit">Create Alert</button>
+                </form>
+                <div id="alertsListContainer"></div>
+            </div>
+        </section>
         <section id="nvidia-cloud">
             <h2>NVIDIA Cloud AI Control Panel</h2>
             <div class="nvidia-models">
@@ -214,8 +276,8 @@
         // i18next initialization
         i18next.use(i18nextBrowserLanguageDetector).init({
             resources: {
-                en: { translation: { title: "Owlban Group Dashboard" } },
-                es: { translation: { title: "Panel de Control del Grupo Owlban" } }
+                en: { translation: { title: "OSCAR-BROOME Revenue Dashboard" } },
+                es: { translation: { title: "Panel de Ingresos OSCAR-BROOME" } }
             },
             fallbackLng: 'en'
         });

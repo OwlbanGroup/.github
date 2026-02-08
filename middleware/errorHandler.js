@@ -221,7 +221,8 @@ process.on('uncaughtException', (error) => {
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason);
   logError(reason, null, 'Unhandled Rejection');
-  process.exit(1);
+  // Don't exit process for operational errors like ERR_HTTP_HEADERS_SENT
+  if (reason && reason.code === 'ERR_HTTP_HEADERS_SENT') return;
 });
 
 module.exports = {

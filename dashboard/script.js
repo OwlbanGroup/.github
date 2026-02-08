@@ -613,10 +613,177 @@ async function handleNvidiaDeploy(event) {
     }
 }
 
-// Initialize NVIDIA Cloud features
-document.addEventListener('DOMContentLoaded', () => {
-    // ... existing code ...
+// ─── Portfolio Management Functions ─────────────────────────────────
 
+function getAuthHeaders() {
+    const token = localStorage.getItem('token');
+    return token ? { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+}
+
+async function loadPortfolios() {
+    try {
+        const response = await fetch('/api/financial/portfolio', { headers: getAuthHeaders() });
+        if (!response.ok) {
+            document.getElementById('portfolioListContainer').innerHTML = '<p>Login required to view portfolios</p>';
+            return;
+        }
+        const data = await response.json();
+        const container = document.getElementById('portfolioListContainer');
+
+        if (!data.portfolios || data.portfolios.length === 0) {
+            container.innerHTML = '<p>No portfolios yet. Create one above.</p>';
+            document.getElementById('activePortfolios').textContent = '0';
+            return;
+        }
+
+        document.getElementById('activePortfolios').textContent = data.count || data.portfolios.length;
+
+        let totalValue = 0;
+        let totalGainLoss = 0;
+
+        container.innerHTML = data.portfolios.map(p => {
+            totalValue += p.totalValue || 0;
+            totalGainLoss += p.totalGainLoss || 0;
+            const gainClass = (p.totalGainLoss || 0) >= 0 ? 'positive' : 'negative';
+            return `
+                <div class="portfolio-item">
+                    <h4>${p.name}</h4>
+                    <p>${p.description || ''}</p>
+                    <div class="portfolio-stats">
+                        <span>Value: ${(p.totalValue || 0).toLocaleString()}</span>
+                        <span class="${gainClass}">G/L: ${(p.totalGainLoss || 0).toLocaleString()} (${(p.totalGainLossPercent || 0).toFixed(2)}%)</span>
+                        <span>Holdings: ${(p.holdings || []).length}</span>
+                    </div>
+                    <button onclick="deletePortfolio('${p._id}')">Delete</button>
+                </div>
+            `;
+        }).join('');
+
+        document.getElementById('portfolioValue').textContent = `${totalValue.toLocaleString()}`;
+        document.getElementById('portfolioGainLoss').textContent = `${totalGainLoss.toLocaleString()}`;
+        const gainLossPercent = totalValue > 0 ? ((totalGainLoss / (totalValue - totalGainLoss)) * 100).toFixed(2) : 0;
+        document.getElementById('portfolioGainLossPercent').textContent = `${gainLossPercent}%`;
+        document.getElementById('portfolioGainLossPercent').className = `metric-change ${totalGainLoss >= 0 ? 'positive' : 'negative'}`;
+        document.getElementById('portfolioChange').textContent = `${totalGainLoss >= 0 ? '+' : ''}${gainLossPercent}%`;
+        document.getElementById('portfolioChange').className = `metric-change ${totalGainLoss >= 0 ? 'positive' : 'negative'}`;
+    } catch (error) {
+        console.error('Error loading portfolios:', error);
+    }
+}
+
+async function handleCreatePortfolio(event) {
+    event.preventDefault();
+    const name = document.getElementById('portfolioName').value.trim();
+    const description = document.getElementById('portfolioDescription').value.trim();
+    const cashPosition = parseFloat(document.getElementById('portfolioCash').value) || 0;
+
+    if (!name) return;
+
+    const outputDiv = document.getElementById('portfolioCreateOutput');
+    outputDiv.textContent = 'Creating portfolio...';
+
+    try {
+        const response = await fetch('/api/financial/portfolio', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ name, description, cashPosition })
+        });
+        const data = await response.json();
+        if (data.success) {
+            outputDiv.textContent = `Portfolio "${name}" created successfully!`;
+            document.getElementById('createPortfolioForm').reset();
+            loadPortfolios();
+        } else {
+            outputDiv.textContent = `Error: ${data.error || 'Failed to create portfolio'}`;
+        }
+    } catch (error) {
+        outputDiv.textContent = `Error: ${error.message}`;
+    }
+}
+
+async function deletePortfolio(id) {
+    if (!confirm('Are you sure you want to delete this portfolio?')) return;
+    try {
+        await fetch(`/api/financial/portfolio/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        loadPortfolios();
+    } catch (error) {
+        console.error('Error deleting portfolio:', error);
+    }
+}
+
+async function loadAlerts() {
+    try {
+        const response = await fetch('/api/financial/alerts?active=true', { headers: getAuthHeaders() });
+        if (!response.ok) return;
+        const data = await response.json();
+        const container = document.getElementById('alertsListContainer');
+
+        document.getElementById('activeAlerts').textContent = data.count || 0;
+
+        if (!data.alerts || data.alerts.length === 0) {
+            container.innerHTML = '<p>No active alerts.</p>';
+            return;
+        }
+
+        container.innerHTML = data.alerts.map(a => `
+            <div class="alert-item">
+                <span class="alert-type">${a.type}</span>
+                <span>${a.symbol || ''} ${a.condition?.operator?.replace(/_/g, ' ') || ''} ${a.condition?.value || ''}</span>
+                <span>${a.message || ''}</span>
+                <button onclick="deleteAlert('${a._id}')">Remove</button>
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Error loading alerts:', error);
+    }
+}
+
+async function handleCreateAlert(event) {
+    event.preventDefault();
+    const type = document.getElementById('alertType').value;
+    const symbol = document.getElementById('alertSymbol').value.trim();
+    const operator = document.getElementById('alertOperator').value;
+    const value = parseFloat(document.getElementById('alertValue').value);
+    const message = document.getElementById('alertMessage').value.trim();
+
+    try {
+        const response = await fetch('/api/financial/alerts', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({
+                type,
+                symbol: symbol || undefined,
+                condition: { operator, value: value || undefined, field: 'price' },
+                message: message || undefined
+            })
+        });
+        const data = await response.json();
+        if (data.success) {
+            document.getElementById('createAlertForm').reset();
+            loadAlerts();
+        }
+    } catch (error) {
+        console.error('Error creating alert:', error);
+    }
+}
+
+async function deleteAlert(id) {
+    try {
+        await fetch(`/api/financial/alerts/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders()
+        });
+        loadAlerts();
+    } catch (error) {
+        console.error('Error deleting alert:', error);
+    }
+}
+
+// Initialize NVIDIA Cloud features and Portfolio Management
+document.addEventListener('DOMContentLoaded', () => {
     // NVIDIA Cloud handlers
     const loadModelsBtn = document.getElementById('loadNvidiaModels');
     if (loadModelsBtn) {
@@ -633,6 +800,24 @@ document.addEventListener('DOMContentLoaded', () => {
         nvidiaDeployForm.addEventListener('submit', handleNvidiaDeploy);
     }
 
-    // Load NVIDIA instances on page load
+    // Portfolio Management handlers
+    const createPortfolioForm = document.getElementById('createPortfolioForm');
+    if (createPortfolioForm) {
+        createPortfolioForm.addEventListener('submit', handleCreatePortfolio);
+    }
+
+    const refreshPortfoliosBtn = document.getElementById('refreshPortfolios');
+    if (refreshPortfoliosBtn) {
+        refreshPortfoliosBtn.addEventListener('click', loadPortfolios);
+    }
+
+    const createAlertForm = document.getElementById('createAlertForm');
+    if (createAlertForm) {
+        createAlertForm.addEventListener('submit', handleCreateAlert);
+    }
+
+    // Load initial data
     loadNvidiaInstances();
+    loadPortfolios();
+    loadAlerts();
 });

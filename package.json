@@ -1,13 +1,16 @@
 {
   "name": "dashboard-backend",
-  "version": "1.0.0",
-  "description": "Backend for JPMorgan Dashboard",
+  "version": "2.0.0",
+  "description": "OSCAR-BROOME Revenue Dashboard - Enterprise AI & Financial Services Platform",
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
+    "dev": "NODE_ENV=development node app.js",
     "test": "playwright test",
     "test:headed": "playwright test --headed",
-    "test:ui": "playwright test --ui"
+    "test:ui": "playwright test --ui",
+    "lint": "node --check app.js && node --check financial-services.js && node --check financial-config.js && node --check financial-models.js && node --check logger.js && node --check healthcheck.js",
+    "health": "node -e \"fetch('http://localhost:3000/health').then(r=>r.json()).then(console.log).catch(console.error)\""
   },
   "dependencies": {
     "@google-cloud/aiplatform": "^3.15.0",
@@ -15,6 +18,8 @@
     "aws-sdk": "^2.1548.0",
     "axios": "^1.6.0",
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.1",
+    "cors": "^2.8.6",
     "dockerode": "^4.0.2",
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
@@ -28,7 +33,9 @@
     "plaid": "^15.4.0",
     "prom-client": "^15.1.0",
     "redis": "^4.6.11",
+    "semver": "^7.7.4",
     "socket.io": "^4.7.7",
+    "validator": "^13.15.26",
     "winston": "^3.17.0",
     "ws": "^8.14.2",
     "yahoo-finance2": "^2.11.3"
